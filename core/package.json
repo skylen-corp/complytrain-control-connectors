@@ -1,0 +1,29 @@
+{
+  "name": "@complytrain/control-connector-core",
+  "version": "0.1.0",
+  "description": "The ComplyTrain producer protocol, written once: enrollment, work polling, signed reports, trigger verification, check engines and the routing catalogue.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=24.7.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/skylen-corp/complytrain-control-connectors.git",
+    "directory": "core"
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && cp ../LICENSE LICENSE",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test \"test/**/*.test.ts\""
+  }
+}
