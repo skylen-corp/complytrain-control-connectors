@@ -155,3 +155,6 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# Copied from the repository root at build time, so the package carries its licence.
+core/LICENSE
