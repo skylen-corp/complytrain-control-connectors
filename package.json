@@ -1,0 +1,22 @@
+{
+  "name": "complytrain-control-connectors",
+  "private": true,
+  "description": "Connectors that report cloud control results and runtime vulnerabilities to ComplyTrain from the customer's own cloud.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "workspaces": [
+    "core"
+  ],
+  "engines": {
+    "node": ">=24.7.0"
+  },
+  "scripts": {
+    "build": "npm run build --workspaces",
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "npm test --workspaces"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "typescript": "7.0.2"
+  }
+}
