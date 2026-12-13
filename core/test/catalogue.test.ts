@@ -39,10 +39,20 @@ describe('routing catalogue', () => {
             ['a control routed twice', mutate(c => { c.routes[1]!.controlCode = 'AWS-S3-1'; })],
             ['no target kinds', mutate(c => { c.routes[0]!.targetKinds = []; })],
             ['duplicate dimension', mutate(c => { c.routes[0]!.scopeDimensions = ['region', 'region']; })],
+            ['a dimension both required and optional', mutate(c => { Object.assign(c.routes[0]!, { scopeDimensions: ['aws_account'], optionalDimensions: ['aws_account'] }); })],
+            ['optional dimensions not a list', mutate(c => { Object.assign(c.routes[0]!, { optionalDimensions: 'region' }); })],
             ['control code with a space', mutate(c => { c.routes[0]!.controlCode = 'AWS S3'; })]
         ];
         for (const [name, json] of cases) {
             assert.throws(() => parseRoutingCatalogue(json, engines), CatalogueError, name);
         }
+    });
+
+    it('keeps optional dimensions, and leaves them out of routes that have none', () => {
+        const withOptional = structuredClone(valid);
+        Object.assign(withOptional.routes[0]!, { optionalDimensions: ['aws_ou'] });
+        const catalogue = parseRoutingCatalogue(withOptional, engines);
+        assert.deepEqual(catalogue.routes[0]?.optionalDimensions, ['aws_ou']);
+        assert.equal('optionalDimensions' in (catalogue.routes[1] ?? {}), false);
     });
 });

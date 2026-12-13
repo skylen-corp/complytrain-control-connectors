@@ -1,0 +1,76 @@
+{
+  "SchemaVersion": "2018-10-08",
+  "Id": "arn:aws:securityhub:us-east-2:123456789012:subscription/pci-dss/v/3.2.1/PCI.CloudTrail.1/finding/a1b2c3d4-5678-90ab-cdef-EXAMPLE11111",
+  "ProductArn": "arn:aws:securityhub:us-east-2::product/aws/securityhub",
+  "ProductName": "Security Hub CSPM",
+  "CompanyName": "AWS",
+  "Region": "us-east-2",
+  "GeneratorId": "pci-dss/v/3.2.1/PCI.CloudTrail.1",
+  "AwsAccountId": "123456789012",
+  "Types": [
+    "Software and Configuration Checks/Industry and Regulatory Standards/PCI-DSS"
+  ],
+  "FirstObservedAt": "2020-08-06T02:18:23.089Z",
+  "LastObservedAt": "2021-09-28T16:10:06.942Z",
+  "CreatedAt": "2020-08-06T02:18:23.089Z",
+  "UpdatedAt": "2021-09-28T16:10:00.090Z",
+  "Severity": {
+    "Product": 40,
+    "Label": "MEDIUM",
+    "Normalized": 40,
+    "Original": "MEDIUM"
+  },
+  "Title": "PCI.CloudTrail.1 CloudTrail logs should be encrypted at rest using AWS KMS CMKs",
+  "Description": "This AWS control checks whether AWS CloudTrail is configured to use the server side encryption (SSE) AWS Key Management Service (AWS KMS) customer master key (CMK) encryption by checking if the KmsKeyId is defined.",
+  "Remediation": {
+    "Recommendation": {
+      "Text": "For directions on how to correct this issue, consult the AWS Security Hub CSPM controls documentation.",
+      "Url": "https://docs.aws.amazon.com/console/securityhub/CloudTrail.2/remediation"
+    }
+  },
+  "ProductFields": {
+    "StandardsArn": "arn:aws:securityhub:::standards/pci-dss/v/3.2.1",
+    "StandardsSubscriptionArn": "arn:aws:securityhub:us-east-2:123456789012:subscription/pci-dss/v/3.2.1",
+    "ControlId": "PCI.CloudTrail.1",
+    "RecommendationUrl": "https://docs.aws.amazon.com/console/securityhub/CloudTrail.2/remediation",
+    "RelatedAWSResources:0/name": "securityhub-cloud-trail-encryption-enabled-fe95bf3f",
+    "RelatedAWSResources:0/type": "AWS::Config::ConfigRule",
+    "StandardsControlArn": "arn:aws:securityhub:us-east-2:123456789012:control/pci-dss/v/3.2.1/PCI.CloudTrail.1",
+    "aws/securityhub/ProductName": "Security Hub CSPM",
+    "aws/securityhub/CompanyName": "AWS",
+    "Resources:0/Id": "arn:aws:cloudtrail:us-east-2:123456789012:trail/AWSMacieTrail-DO-NOT-EDIT",
+    "aws/securityhub/FindingId": "arn:aws:securityhub:us-east-2::product/aws/securityhub/arn:aws:securityhub:us-east-2:123456789012:subscription/pci-dss/v/3.2.1/PCI.CloudTrail.1/finding/a1b2c3d4-5678-90ab-cdef-EXAMPLE11111"
+  },
+  "Resources": [
+    {
+      "Type": "AwsCloudTrailTrail",
+      "Id": "arn:aws:cloudtrail:us-east-2:123456789012:trail/AWSMacieTrail-DO-NOT-EDIT",
+      "Partition": "aws",
+      "Region": "us-east-2"
+    }
+  ],
+  "Compliance": {
+    "Status": "FAILED",
+    "RelatedRequirements": [
+      "PCI DSS 3.4"
+    ],
+    "SecurityControlId": "CloudTrail.2",
+    "AssociatedStandards": [{
+      "StandardsId": "standards/pci-dss/v/3.2.1"
+    }]
+  },
+  "WorkflowState": "NEW",
+  "Workflow": {
+    "Status": "NEW"
+  },
+  "RecordState": "ACTIVE",
+  "FindingProviderFields": {
+    "Severity": {
+      "Label": "MEDIUM",
+      "Original": "MEDIUM"
+    },
+    "Types": [
+      "Software and Configuration Checks/Industry and Regulatory Standards/PCI-DSS"
+    ]
+  }
+}

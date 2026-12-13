@@ -24,6 +24,12 @@ export interface ControlRoute {
     targetKinds: string[];
     /** Target dimensions that scope the checks, e.g. `aws_account`, `region`. Each must be on the target. */
     scopeDimensions: string[];
+    /**
+     * Target dimensions that narrow the checks when the target has them, and
+     * are left out when it does not: an organisation-wide target carries no
+     * account, an account target does. Absent from catalogues that need none.
+     */
+    optionalDimensions?: string[];
 }
 
 export interface RoutingCatalogue {
@@ -98,11 +104,17 @@ export function parseRoutingCatalogue(json: unknown, engineNames: readonly strin
             return { engine: check['engine'], checkId: check['checkId'] };
         });
 
+        const scopeDimensions = stringList(route['scopeDimensions'], `${at}.scopeDimensions`, 0);
+        const optional = route['optionalDimensions'] === undefined ? undefined : stringList(route['optionalDimensions'], `${at}.optionalDimensions`, 0);
+        if (optional?.some(d => scopeDimensions.includes(d))) {
+            throw new CatalogueError(`${at}: a dimension cannot be both required (scopeDimensions) and optional`);
+        }
         return {
             controlCode,
             checks: parsedChecks,
             targetKinds: stringList(route['targetKinds'], `${at}.targetKinds`, 1),
-            scopeDimensions: stringList(route['scopeDimensions'], `${at}.scopeDimensions`, 0)
+            scopeDimensions,
+            ...(optional !== undefined ? { optionalDimensions: optional } : {})
         };
     });
 

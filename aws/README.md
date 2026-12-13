@@ -1,0 +1,164 @@
+# ComplyTrain control connector for AWS
+
+The connector reads your **AWS Security Hub CSPM** control findings and reports them, signed, to your ComplyTrain organisation as evidence for your controls. It runs in your AWS account as two small Lambda functions, installed with one CloudFormation stack. ComplyTrain never receives AWS credentials and never calls AWS.
+
+- [Before you install](#before-you-install)
+- [Install](#install)
+- [Parameters](#parameters)
+- [How "Re-evaluate now" reaches the connector](#how-re-evaluate-now-reaches-the-connector)
+- [What the connector reads, and how it counts](#what-the-connector-reads-and-how-it-counts)
+- [Why a result can lag the Security Hub console](#why-a-result-can-lag-the-security-hub-console)
+- [Permissions, and why each is needed](#permissions-and-why-each-is-needed)
+- [What the stack creates](#what-the-stack-creates)
+- [Operating the connector](#operating-the-connector)
+- [Development](#development)
+
+## Before you install
+
+- **Install once, in the right place.** Security Hub aggregates findings from every account and region of an AWS Organization into its **delegated administrator account**, in the **aggregation region**. Install the connector there, and one stack covers the whole organisation. Installed anywhere else it sees only that account and region.
+- **Security Hub CSPM must be enabled** there, with cross-region aggregation configured if you use more than one region. The stack checks this when it is created and fails with the reason if it cannot read Security Hub.
+- **Consolidated control findings** are recommended (Security Hub's default for new accounts). With them off, each enabled standard has its own finding per resource; the connector still counts each resource once.
+- **AWS Config** must record the resources Security Hub's controls check, as Security Hub itself requires.
+
+## Install
+
+1. In ComplyTrain, open the producers page and choose **Connect AWS**. ComplyTrain creates the producer and gives you an install link holding your API address, the producer code and a **single-use enrollment token**. The link never holds the signing secret.
+2. Open the link while signed in to the delegated administrator account, in the aggregation region. CloudFormation opens its quick-create page for the stack `ComplyTrainControlConnector` with the parameters filled in.
+3. Optionally narrow what the connector reads (organisational units, accounts, regions), choose the trigger mode, acknowledge that the stack creates IAM roles, and create the stack.
+
+While the stack is created, the connector **enrolls**: it presents the token to ComplyTrain once, receives its signing secret and stores it in the stack's own Secrets Manager secret. The token is then spent. If ComplyTrain refuses the token (used, expired or revoked), cannot be reached, or Security Hub cannot be read, the stack fails and rolls back, and the CloudFormation events show why.
+
+The stack's outputs show the **secret's fingerprint** (SHA-256). ComplyTrain shows the same fingerprint for the producer, so you can check that the connector holds the secret ComplyTrain issued.
+
+The enrollment token lives 15 minutes unless your organisation set a longer lifetime in ComplyTrain. If it expires before the stack is created, issue a new one in ComplyTrain.
+
+## Parameters
+
+| Parameter | Meaning |
+|---|---|
+| `ApiUrl` | Your organisation's ComplyTrain API origin, e.g. `https://acme.api.complytrain.net`. Filled in by the link. |
+| `ProducerCode` | The producer ComplyTrain created for this connector. Filled in by the link. |
+| `EnrollmentToken` | The single-use token. Hidden (`NoEcho`); kept only until enrollment replaces it with the credentials. |
+| `TriggerMode` | `poll` (default) or `webhook`; see below. |
+| `OrganizationalUnitIds` | `ou-…` or `r-…` ids. Only accounts under them are read. Empty: the whole organisation. |
+| `AccountIds` | 12-digit account ids. Only these are read (within the organisational units, if both are given). Empty: every account in scope. |
+| `Regions` | Only findings from these regions are read. Empty: every aggregated region. |
+| `RecheckWaitSeconds` | After asking AWS Config to evaluate a control again, how long to wait before reading and reporting (60–3600, default 600). |
+| `LogRetentionInDays` | How long the functions' logs are kept (default 90). |
+
+These parameters are the boundary of what the connector reads. A ComplyTrain control bound to a target outside them is reported as **not assessed**, never read.
+
+Scoping by organisational unit needs this account to be able to list AWS Organizations accounts (`organizations:ListAccountsForParent`, `ListOrganizationalUnitsForParent`). Only the Organizations management account, or an account it delegated Organizations administration to (for example with an Organizations resource-based delegation policy), may do that; the Security Hub delegated administrator is not one by default. Without it, scope by `AccountIds` instead.
+
+## How "Re-evaluate now" reaches the connector
+
+When someone presses **Re-evaluate now** in ComplyTrain, the request has to reach the connector. Choose how with `TriggerMode`:
+
+| | `poll` (default) | `webhook` |
+|---|---|---|
+| How | The connector asks ComplyTrain for work every minute. | ComplyTrain calls the connector's Lambda Function URL at once. The connector also asks for work every 15 minutes, for scheduled checks and for any call that did not arrive. |
+| Inbound endpoint | None. | A public Function URL. It acts only on a request signed with the connector's secret, at most five minutes old, whose single-use nonce it has not seen; anything else is refused with HTTP 401. Even an accepted call only makes the connector fetch its work list from ComplyTrain; its content is never acted on. |
+| Delay | Up to a minute. | Seconds. |
+
+ComplyTrain records the trigger mode at enrollment. To change it, issue a new enrollment token in ComplyTrain and update the stack with the new token and the new mode together; an update that changes only the mode fails with that explanation.
+
+## What the connector reads, and how it counts
+
+Each ComplyTrain control of the "AWS security controls" pack is one Security Hub control: `AWS-S3.1` is Security Hub's `S3.1`. What a control reads depends on the target it is bound to in ComplyTrain, always within the stack's scope:
+
+| The target names | The connector reads |
+|---|---|
+| nothing (the organisation) | every account and region in the stack's scope |
+| `aws_ou` | the accounts under that organisational unit, nested units included (needs AWS Organizations access, see [Parameters](#parameters)) |
+| `aws_account` | that account only: another account's failures are never reported against it |
+| `region` as well | only that region |
+
+For a control due in ComplyTrain, the connector reads that control's **active** findings in that scope and reports:
+
+- **examined**: the resources Security Hub reached a verdict on;
+- **passed**: those whose finding is `PASSED`;
+- for each failure, the resource (its ARN; an account-level resource is named with its region, because regional controls such as EC2.7 evaluate the account once per region), the control and Security Hub's reason;
+- **when Security Hub evaluated** what is reported: the oldest evaluation among the counted findings, so the report never looks fresher than its stalest part.
+
+The rules:
+
+| Security Hub says | The connector reports |
+|---|---|
+| `PASSED` | Passed. |
+| `FAILED` | Failed, with the resource and reason. |
+| `FAILED`, workflow status `SUPPRESSED` | Still failed, noting that the finding is suppressed. Suppressing a finding does not make the resource compliant; record a tolerated failure as an exception in ComplyTrain, where it is evidence. |
+| `NOT_AVAILABLE` or `WARNING` | Not counted: Security Hub could not decide. |
+| Archived finding | Not counted: the resource is gone or the control disabled. |
+| **No finding at all** | **Not assessed, never passed.** The report says why: the control is disabled, Security Hub does not know it, or nothing it checks exists in scope. |
+
+A resource with one finding per standard (consolidated control findings off) counts once, at its latest evaluation. Findings without a `SecurityControlId` (from before Security Hub introduced it) are not read.
+
+## Why a result can lag the Security Hub console
+
+The connector reports what Security Hub holds when it reads, and says when Security Hub evaluated it. A result can differ from what you see after fixing something because:
+
+- **Security Hub evaluates on its own schedule.** Change-triggered controls are re-evaluated within minutes of AWS Config recording the change; periodic controls run every 12 or 24 hours. Until then, Security Hub (and so ComplyTrain) still shows the old result. ComplyTrain shows "AWS last evaluated at …" so a stale failure is not mistaken for a fix that did not work.
+- **Re-evaluate now can only ask, and only in this account.** For a re-check, the connector asks AWS Config to evaluate the Config rules behind the control again (`StartConfigRulesEvaluation`), waits `RecheckWaitSeconds`, and then reports whatever Security Hub has. AWS Config evaluates the last *recorded* configuration, and the rules of member accounts belong to those accounts, so for them the connector reports Security Hub's latest result without a new evaluation. If AWS refuses the request, the re-check is answered at once with the current result, and the connector's log says why.
+- **Aggregation takes time.** Findings from member accounts and other regions reach the aggregation region within minutes, not instantly.
+- **Suppressed findings count as failed** in ComplyTrain, while the console's control status leaves them out.
+- **Scheduled checks** in ComplyTrain run when their occurrence is due, not whenever Security Hub changes.
+
+## Permissions, and why each is needed
+
+The worker function's role:
+
+| Permission | Resource | Why |
+|---|---|---|
+| `securityhub:GetFindings` | this account's hub | Read control findings. |
+| `securityhub:BatchGetSecurityControls` | this account's hub | Say *why* a control has no findings (disabled or unknown). |
+| `config:StartConfigRulesEvaluation` | Config rules of this account, any region | Ask for a fresh evaluation on "Re-evaluate now". The only action that does more than read; it changes no resource. |
+| `organizations:ListAccountsForParent`, `organizations:ListOrganizationalUnitsForParent` | `*` (Organizations has no finer resource for these) | Resolve an organisational unit (the `OrganizationalUnitIds` parameter, or a target's `aws_ou`) to its accounts, nested units included. Read only. Where this account may not read Organizations, AWS refuses it and the connector says so; scope by account instead. |
+| `secretsmanager:GetSecretValue`, `secretsmanager:PutSecretValue` | the stack's secret only | Keep the credentials. |
+| `dynamodb:GetItem`, `PutItem`, `UpdateItem`, `DeleteItem` | the stack's table only | The run lease and waiting re-checks. |
+| `scheduler:CreateSchedule` | the stack's schedule group only | Schedule its own later run after a wait. |
+| `iam:PassRole` | the stack's Scheduler role, to `scheduler.amazonaws.com` only | Let those schedules invoke the worker. |
+| `logs:CreateLogStream`, `logs:PutLogEvents` | its own log group | Logging. |
+
+The receiver function's role (webhook mode only): read the secret, record nonces in the table (`dynamodb:PutItem`), invoke the worker, write its own logs. The Scheduler role may only invoke the worker.
+
+Nothing in the stack can change any of your other resources.
+
+## What the stack creates
+
+| Resource | Purpose |
+|---|---|
+| Secrets Manager secret | The enrollment token until the first run, then the signing secret. Encrypted with the account's default Secrets Manager key. |
+| DynamoDB table | Trigger nonces, the lease that keeps runs from overlapping, and re-checks waiting for a fresh evaluation. On-demand capacity, so an idle connector costs nothing for it; every item carries a TTL (`expiresAt`) and expires on its own; encrypted at rest with the AWS-managed key. Only the connector's own roles can use it: the worker reads and writes its items, the receiver may only add nonces. |
+| Worker Lambda function | Enrollment, reading Security Hub, reporting. Node.js 24, arm64, 512 MB, 5-minute timeout. |
+| EventBridge Scheduler schedule and group | The minute's poll (or the 15-minute sweep), and one-time schedules for re-checks, which delete themselves after running. |
+| Receiver Lambda function and Function URL | Webhook mode only. |
+| IAM roles (worker, receiver, Scheduler) | As above. |
+| CloudWatch log groups | The functions' logs, kept `LogRetentionInDays`. |
+| `Enrollment` custom resource | Enrolls while the stack is created or updated with a new token. |
+
+Typical cost is a few US dollars a month or less: a short Lambda run every minute (poll) or every 15 minutes (webhook), one secret, and a handful of DynamoDB reads and writes per run (on-demand pricing, no provisioned capacity).
+
+## Operating the connector
+
+- **Logs.** Each run logs one JSON line per event to the worker's log group (stack output `WorkerLogGroup`): reports sent, items not assessed and why, re-checks requested or not possible, refusals.
+- **Pause.** Disable the producer in ComplyTrain; the connector's requests are then refused and it reports nothing. Or disable the stack's schedule.
+- **Re-enroll** (a revoked secret, a changed trigger mode): issue a new token in ComplyTrain and update the stack's `EnrollmentToken` parameter. The update enrolls again.
+- **Uninstall.** Delete the stack; it removes everything it created. Then remove or disable the producer in ComplyTrain.
+
+## Development
+
+```
+npm ci
+npm run typecheck
+npm test
+npm run build              # aws/dist/connector-lambda.zip and aws/dist/connector.yaml
+npm run lint:template -w @complytrain/control-connector-aws   # needs cfn-lint 1.63.0
+```
+
+**Tests.** The connector's real AWS SDK v3 clients are given a request handler that replays AWS's documented example responses (`test/support/replay.ts`, sources in `test/fixtures/SOURCES.md`); the SDK still serialises, signs, parses, retries and paginates. ComplyTrain is played by a local server that checks every signature (`core/test/support/complytrain-stand-in.ts`); the protocol itself is proven against the real application by ComplyTrain's contract test. The documented examples are to be replaced by captures from a sandbox account (skylen-corp/complytrain#5377).
+
+**Static checks.** CI runs `cfn-lint` on the template; it needs no AWS credentials. Validating the roles' policies with IAM Access Analyzer (`aws accessanalyzer validate-policy`) needs AWS credentials, so it runs in the scheduled live run of #5377, not in CI.
+
+**The routing catalogue** (`catalogue/aws-security-controls.json`) routes one ComplyTrain control per Security Hub control: the control code is `AWS-` and the Security Hub control id (`AWS-S3.1`), so it cannot collide with another pack's or a tenant's own codes. A route is narrowed by whichever of `aws_account`, `aws_ou` and `region` the bound target names (the core's `optionalDimensions`). The ids come from AWS's controls reference (https://docs.aws.amazon.com/securityhub/latest/userguide/securityhub-controls-reference.html); the file records the source and the date it was retrieved. Regenerate it with `npm run generate:catalogue -w @complytrain/control-connector-aws` (or `node aws/scripts/generate-catalogue.ts --from <saved page>`). The curated pack version (skylen-corp/complytrain#5379) replaces it, keeping the same codes.
+
+**Release.** The template names the bundle `s3://complytrain-connectors-<region>/aws/<version>/connector-lambda.zip`; the template itself is served from `aws/latest/connector.yaml` in the same buckets. `template.test.ts` keeps the bundle version and the package version in step.

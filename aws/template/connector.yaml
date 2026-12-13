@@ -1,0 +1,407 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  ComplyTrain control connector for AWS. Reads Security Hub CSPM control findings with a
+  read-only role and reports them, signed, to your ComplyTrain organisation. Install it once,
+  in the Security Hub delegated administrator account and the region that aggregates findings.
+  Source: https://github.com/skylen-corp/complytrain-control-connectors
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label: { default: ComplyTrain (filled in by the install link) }
+        Parameters: [ApiUrl, ProducerCode, EnrollmentToken, TriggerMode]
+      - Label: { default: What the connector reads (empty means everything Security Hub aggregates) }
+        Parameters: [OrganizationalUnitIds, AccountIds, Regions]
+      - Label: { default: Operation }
+        Parameters: [RecheckWaitSeconds, LogRetentionInDays]
+    ParameterLabels:
+      ApiUrl: { default: ComplyTrain API address }
+      ProducerCode: { default: Producer code }
+      EnrollmentToken: { default: Enrollment token (single use) }
+      TriggerMode: { default: How "Re-evaluate now" reaches the connector }
+      OrganizationalUnitIds: { default: Organizational units }
+      AccountIds: { default: Accounts }
+      Regions: { default: Regions }
+      RecheckWaitSeconds: { default: Wait for a fresh AWS Config evaluation (seconds) }
+      LogRetentionInDays: { default: Log retention (days) }
+
+Parameters:
+  ApiUrl:
+    Type: String
+    Description: Your organisation's ComplyTrain API origin, e.g. https://acme.api.complytrain.net
+    AllowedPattern: '^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?$'
+    ConstraintDescription: an https origin without a path, e.g. https://acme.api.complytrain.net
+  ProducerCode:
+    Type: String
+    Description: The producer ComplyTrain created for this connector.
+    AllowedPattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{1,99}$'
+  EnrollmentToken:
+    Type: String
+    NoEcho: true
+    Description: >-
+      The single-use token from ComplyTrain's Connect AWS step. The connector exchanges it once
+      for its signing secret, which it keeps in this stack's Secrets Manager secret.
+    AllowedPattern: '^ctet_[A-Za-z0-9_-]{43}$'
+    ConstraintDescription: ctet_ followed by 43 characters, as ComplyTrain shows it
+  TriggerMode:
+    Type: String
+    Default: poll
+    AllowedValues: [poll, webhook]
+    Description: >-
+      poll - the connector asks ComplyTrain for work every minute and needs no inbound endpoint.
+      webhook - ComplyTrain calls a Lambda Function URL, verified by signature, and the connector
+      asks for work every 15 minutes as well.
+  OrganizationalUnitIds:
+    Type: CommaDelimitedList
+    Default: ''
+    Description: >-
+      ou-... or r-... ids; only accounts under them are read. Empty means the whole organisation.
+      Needs this account to be able to read AWS Organizations (see the README).
+    AllowedPattern: '^$|^(ou-[0-9a-z]{4,32}-[a-z0-9]{8,32}|r-[0-9a-z]{4,32})$'
+  AccountIds:
+    Type: CommaDelimitedList
+    Default: ''
+    Description: 12-digit account ids; only these are read. Empty means every account in scope.
+    AllowedPattern: '^$|^[0-9]{12}$'
+  Regions:
+    Type: CommaDelimitedList
+    Default: ''
+    Description: Regions whose findings are read, e.g. eu-central-1. Empty means every aggregated region.
+    AllowedPattern: '^$|^[a-z]{2}(-[a-z]+)+-[0-9]+$'
+  RecheckWaitSeconds:
+    Type: Number
+    Default: 600
+    MinValue: 60
+    MaxValue: 3600
+    Description: >-
+      After asking AWS Config to evaluate a control again, how long the connector waits before it
+      reads Security Hub and reports.
+  LogRetentionInDays:
+    Type: Number
+    Default: 90
+    AllowedValues: [1, 3, 5, 7, 14, 30, 60, 90, 120, 150, 180, 365, 400, 545, 731, 1096, 1827, 2192, 2557, 2922, 3288, 3653]
+
+Conditions:
+  IsWebhook: !Equals [!Ref TriggerMode, webhook]
+  IsPoll: !Equals [!Ref TriggerMode, poll]
+
+Mappings:
+  Release:
+    Code:
+      # The Lambda bundle of this release, in the region's public release bucket.
+      Key: aws/1.0.0/connector-lambda.zip
+
+Resources:
+  # ---------------------------------------------------------------- state
+
+  ConnectorSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: >-
+        ComplyTrain connector credentials. Holds the enrollment token until the first run
+        exchanges it for the signing secret.
+      SecretString: !Sub '{"enrollmentToken":"${EnrollmentToken}"}'
+
+  StateTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: pk, AttributeType: S }
+      KeySchema:
+        - { AttributeName: pk, KeyType: HASH }
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+      # KMS with no key given: the AWS-managed key aws/dynamodb.
+      SSESpecification:
+        SSEEnabled: true
+        SSEType: KMS
+
+  ScheduleGroup:
+    Type: AWS::Scheduler::ScheduleGroup
+
+  WorkerLogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      RetentionInDays: !Ref LogRetentionInDays
+
+  ReceiverLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: IsWebhook
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      RetentionInDays: !Ref LogRetentionInDays
+
+  # ---------------------------------------------------------------- worker
+
+  WorkerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: ComplyTrain connector worker. Reads Security Hub; writes only its own secret, table and schedules.
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: read-security-hub
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: ReadControlFindings
+                Effect: Allow
+                Action:
+                  - securityhub:GetFindings
+                  - securityhub:BatchGetSecurityControls
+                Resource: !Sub 'arn:${AWS::Partition}:securityhub:${AWS::Region}:${AWS::AccountId}:hub/default'
+              - Sid: ReEvaluateOwnConfigRules
+                Effect: Allow
+                Action: config:StartConfigRulesEvaluation
+                Resource: !Sub 'arn:${AWS::Partition}:config:*:${AWS::AccountId}:config-rule/*'
+              - Sid: ResolveOrganizationalUnits
+                Effect: Allow
+                Action:
+                  - organizations:ListAccountsForParent
+                  - organizations:ListOrganizationalUnitsForParent
+                Resource: '*'
+        - PolicyName: own-resources
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: Credentials
+                Effect: Allow
+                Action:
+                  - secretsmanager:GetSecretValue
+                  - secretsmanager:PutSecretValue
+                Resource: !Ref ConnectorSecret
+              - Sid: State
+                Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:UpdateItem
+                  - dynamodb:DeleteItem
+                Resource: !GetAtt StateTable.Arn
+              - Sid: WakeUps
+                Effect: Allow
+                Action: scheduler:CreateSchedule
+                Resource: !Sub 'arn:${AWS::Partition}:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/${ScheduleGroup}/*'
+              - Sid: PassSchedulerRole
+                Effect: Allow
+                Action: iam:PassRole
+                Resource: !GetAtt SchedulerRole.Arn
+                Condition:
+                  StringEquals:
+                    iam:PassedToService: scheduler.amazonaws.com
+              - Sid: Logs
+                Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !GetAtt WorkerLogGroup.Arn
+
+  WorkerFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      # A name of at most 64 characters, whatever the stack is called, that the receiver and
+      # Scheduler roles can name before the function exists.
+      FunctionName: !Sub
+        - 'complytrain-worker-${StackUuid}'
+        - StackUuid: !Select [2, !Split ['/', !Ref AWS::StackId]]
+      Description: ComplyTrain control connector - reads Security Hub and reports to ComplyTrain
+      Runtime: nodejs24.x
+      Architectures: [arm64]
+      Handler: index.worker
+      MemorySize: 512
+      Timeout: 300
+      Role: !GetAtt WorkerRole.Arn
+      Code:
+        S3Bucket: !Sub 'complytrain-connectors-${AWS::Region}'
+        S3Key: !FindInMap [Release, Code, Key]
+      LoggingConfig:
+        LogGroup: !Ref WorkerLogGroup
+        LogFormat: Text
+      Environment:
+        Variables:
+          COMPLYTRAIN_API_URL: !Ref ApiUrl
+          COMPLYTRAIN_PRODUCER_CODE: !Ref ProducerCode
+          TRIGGER_MODE: !Ref TriggerMode
+          TRIGGER_URL: !If [IsWebhook, !GetAtt ReceiverUrl.FunctionUrl, '']
+          SCOPE_ORGANIZATIONAL_UNIT_IDS: !Join [',', !Ref OrganizationalUnitIds]
+          SCOPE_ACCOUNT_IDS: !Join [',', !Ref AccountIds]
+          SCOPE_REGIONS: !Join [',', !Ref Regions]
+          SECRET_ARN: !Ref ConnectorSecret
+          STATE_TABLE: !Ref StateTable
+          SCHEDULE_GROUP: !Ref ScheduleGroup
+          SCHEDULER_ROLE_ARN: !GetAtt SchedulerRole.Arn
+          RECHECK_WAIT_SECONDS: !Ref RecheckWaitSeconds
+
+  SchedulerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: Lets EventBridge Scheduler invoke the ComplyTrain connector worker, and nothing else.
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: scheduler.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: invoke-worker
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !Sub
+                  - 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:complytrain-worker-${StackUuid}'
+                  - StackUuid: !Select [2, !Split ['/', !Ref AWS::StackId]]
+
+  # Enrolls at install, so a refused token or an unreachable ComplyTrain fails the stack with the reason.
+  Enrollment:
+    Type: Custom::ComplyTrainEnrollment
+    Properties:
+      ServiceToken: !GetAtt WorkerFunction.Arn
+      ApiUrl: !Ref ApiUrl
+      ProducerCode: !Ref ProducerCode
+      TriggerMode: !Ref TriggerMode
+      # A new token on a stack update re-runs the enrollment.
+      EnrollmentToken: !Ref EnrollmentToken
+
+  TickSchedule:
+    Type: AWS::Scheduler::Schedule
+    DependsOn: Enrollment
+    Properties:
+      GroupName: !Ref ScheduleGroup
+      Description: !If
+        - IsPoll
+        - ComplyTrain connector - poll for work every minute
+        - ComplyTrain connector - sweep for scheduled work and missed triggers every 15 minutes
+      ScheduleExpression: !If [IsPoll, 'rate(1 minute)', 'rate(15 minutes)']
+      FlexibleTimeWindow: { Mode: 'OFF' }
+      State: ENABLED
+      Target:
+        Arn: !GetAtt WorkerFunction.Arn
+        RoleArn: !GetAtt SchedulerRole.Arn
+        Input: '{"action":"tick"}'
+        # A missed tick is not retried: the next one comes soon.
+        RetryPolicy:
+          MaximumRetryAttempts: 0
+          MaximumEventAgeInSeconds: 60
+
+  # ---------------------------------------------------------------- webhook receiver
+
+  ReceiverRole:
+    Type: AWS::IAM::Role
+    Condition: IsWebhook
+    Properties:
+      Description: ComplyTrain connector trigger receiver. Reads the signing secret, records nonces, starts the worker.
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: receive-triggers
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: Credentials
+                Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref ConnectorSecret
+              - Sid: Nonces
+                Effect: Allow
+                Action: dynamodb:PutItem
+                Resource: !GetAtt StateTable.Arn
+              - Sid: StartWorker
+                Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !Sub
+                  - 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:complytrain-worker-${StackUuid}'
+                  - StackUuid: !Select [2, !Split ['/', !Ref AWS::StackId]]
+              - Sid: Logs
+                Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !GetAtt ReceiverLogGroup.Arn
+
+  ReceiverFunction:
+    Type: AWS::Lambda::Function
+    Condition: IsWebhook
+    Properties:
+      Description: ComplyTrain control connector - verifies ComplyTrain's signed triggers
+      Runtime: nodejs24.x
+      Architectures: [arm64]
+      Handler: index.receiver
+      MemorySize: 256
+      Timeout: 10
+      Role: !GetAtt ReceiverRole.Arn
+      Code:
+        S3Bucket: !Sub 'complytrain-connectors-${AWS::Region}'
+        S3Key: !FindInMap [Release, Code, Key]
+      LoggingConfig:
+        LogGroup: !Ref ReceiverLogGroup
+        LogFormat: Text
+      Environment:
+        Variables:
+          SECRET_ARN: !Ref ConnectorSecret
+          STATE_TABLE: !Ref StateTable
+          WORKER_FUNCTION_ARN: !Sub
+            - 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:complytrain-worker-${StackUuid}'
+            - StackUuid: !Select [2, !Split ['/', !Ref AWS::StackId]]
+
+  ReceiverUrl:
+    Type: AWS::Lambda::Url
+    Condition: IsWebhook
+    Properties:
+      # Anyone may call it; only a request signed with the connector's secret is acted on.
+      AuthType: NONE
+      TargetFunctionArn: !GetAtt ReceiverFunction.Arn
+
+  ReceiverUrlPermission:
+    Type: AWS::Lambda::Permission
+    Condition: IsWebhook
+    Properties:
+      Action: lambda:InvokeFunctionUrl
+      FunctionName: !Ref ReceiverFunction
+      FunctionUrlAuthType: NONE
+      Principal: '*'
+
+  ReceiverUrlInvokePermission:
+    Type: AWS::Lambda::Permission
+    Condition: IsWebhook
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref ReceiverFunction
+      InvokedViaFunctionUrl: true
+      Principal: '*'
+
+Outputs:
+  ProducerCode:
+    Description: The producer ComplyTrain enrolled this connector as.
+    Value: !GetAtt Enrollment.ProducerCode
+  SecretFingerprint:
+    Description: SHA-256 of the signing secret. ComplyTrain shows the same fingerprint for the producer.
+    Value: !GetAtt Enrollment.SecretFingerprint
+  TriggerMode:
+    Value: !GetAtt Enrollment.TriggerMode
+  TriggerUrl:
+    Condition: IsWebhook
+    Description: The Function URL registered with ComplyTrain for "Re-evaluate now" triggers.
+    Value: !GetAtt ReceiverUrl.FunctionUrl
+  WorkerLogGroup:
+    Description: Where the connector logs each run.
+    Value: !Ref WorkerLogGroup

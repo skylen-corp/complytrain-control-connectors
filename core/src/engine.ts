@@ -34,6 +34,12 @@ export interface CheckReading {
     results: ResourceResult[];
     /** When the source last evaluated what is returned, or null when it does not say. */
     sourceEvaluatedAt: Date | null;
+    /**
+     * Why nothing was examined, when `results` is empty, e.g. "the control is
+     * disabled". Sent with the not-assessed report, so whoever reads it knows
+     * what to change. Ignored when there are results.
+     */
+    notAssessedReason?: string;
 }
 
 export interface CheckEngine {

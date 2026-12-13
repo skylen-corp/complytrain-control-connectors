@@ -37,7 +37,11 @@ Every report is limited to what is listed here. Nothing else from your account i
 core/    the protocol, written once for every platform: enrollment, work list,
          request signing, trigger verification, idempotent retries, the
          check-engine interface and the routing catalogue
+aws/     the AWS connector: a Security Hub CSPM check engine, two Lambda
+         functions and the CloudFormation template that installs them
 ```
+
+Setup, permissions and behaviour of each connector are in its own README: [AWS](aws/README.md).
 
 The **routing catalogue** maps each ComplyTrain control to the provider checks that answer it. Control codes belong to ComplyTrain: when a provider check is replaced, only the catalogue changes, never your controls, their history or their mappings.
 
@@ -46,6 +50,7 @@ The **routing catalogue** maps each ComplyTrain control to the provider checks t
 Each part is released on its own tag:
 
 - `core-vX.Y.Z`: the core, as an npm package tarball on the GitHub Release, with a `SHA256SUMS` file.
+- `aws-vX.Y.Z`: the AWS connector's Lambda bundle and CloudFormation template, in a public bucket in each supported region.
 
 The core declares the **protocol version** it speaks (`PROTOCOL_VERSION`); Protocol changes are additive, so a connector on an older protocol version keeps working.
 

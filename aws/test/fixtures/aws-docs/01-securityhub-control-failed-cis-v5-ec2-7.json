@@ -1,0 +1,83 @@
+{
+  "AwsAccountId": "123456789012",
+  "CompanyName": "AWS",
+  "Compliance": {
+    "Status": "FAILED",
+    "SecurityControlId": "EC2.7",
+    "RelatedRequirements": [
+      "CIS AWS Foundations Benchmark v5.0.0/5.1.1"
+    ],
+    "AssociatedStandards": [
+      {
+        "StandardsId": "standards/cis-aws-foundations-benchmark/v/5.0.0"
+      }
+    ]
+  },
+  "CreatedAt": "2025-10-10T17:04:00.952Z",
+  "Description": "Elastic Compute Cloud (EC2) supports encryption at rest when using the Elastic Block Store (EBS) service. While disabled by default, forcing encryption at EBS volume creation is supported.",
+  "FindingProviderFields": {
+    "Types": [
+      "Software and Configuration Checks/Industry and Regulatory Standards/CIS AWS Foundations Benchmark"
+    ],
+    "Severity": {
+      "Normalized": 40,
+      "Label": "MEDIUM",
+      "Product": 40,
+      "Original": "MEDIUM"
+    }
+  },
+  "FirstObservedAt": "2025-10-10T17:03:57.895Z",
+  "GeneratorId": "cis-aws-foundations-benchmark/v/5.0.0/5.1.1",
+  "Id": "arn:aws:securityhub:us-west-1:123456789012:subscription/cis-aws-foundations-benchmark/v/5.0.0/5.1.1/finding/443a9d3f-8a59-4fa0-8e2c-EXAMPLE111",
+  "LastObservedAt": "2025-10-14T05:22:28.667Z",
+  "ProcessedAt": "2025-10-14T05:22:50.099Z",
+  "ProductArn": "arn:aws:securityhub:us-west-1::product/aws/securityhub",
+  "ProductFields": {
+    "StandardsArn": "arn:aws:securityhub:::standards/cis-aws-foundations-benchmark/v/5.0.0",
+    "StandardsSubscriptionArn": "arn:aws:securityhub:us-west-1:123456789012:subscription/cis-aws-foundations-benchmark/v/5.0.0",
+    "ControlId": "5.1.1",
+    "RecommendationUrl": "https://docs.aws.amazon.com/console/securityhub/EC2.7/remediation",
+    "RelatedAWSResources:0/name": "securityhub-ec2-ebs-encryption-by-default-2a99554f",
+    "RelatedAWSResources:0/type": "AWS::Config::ConfigRule",
+    "StandardsControlArn": "arn:aws:securityhub:us-west-1:123456789012:control/cis-aws-foundations-benchmark/v/5.0.0/5.1.1",
+    "aws/securityhub/ProductName": "Security Hub CSPM",
+    "aws/securityhub/CompanyName": "AWS",
+    "aws/securityhub/annotation": "EBS Encryption by default is not enabled.",
+    "Resources:0/Id": "arn:aws:iam::123456789012:root",
+    "aws/securityhub/FindingId": "arn:aws:securityhub:us-west-1::product/aws/securityhub/arn:aws:securityhub:us-west-1:123456789012:subscription/cis-aws-foundations-benchmark/v/5.0.0/5.1.1/finding/443a9d3f-8a59-4fa0-8e2c-EXAMPLE111",
+    "PreviousComplianceStatus": "FAILED"
+  },
+  "ProductName": "Security Hub CSPM",
+  "RecordState": "ACTIVE",
+  "Region": "us-west-1",
+  "Remediation": {
+    "Recommendation": {
+      "Text": "For information on how to correct this issue, consult the AWS Security Hub controls documentation.",
+      "Url": "https://docs.aws.amazon.com/console/securityhub/EC2.7/remediation"
+    }
+  },
+  "Resources": [
+    {
+      "Id": "AWS::::Account:123456789012",
+      "Partition": "aws",
+      "Region": "us-west-1",
+      "Type": "AwsAccount"
+    }
+  ],
+  "SchemaVersion": "2018-10-08",
+  "Severity": {
+    "Label": "MEDIUM",
+    "Normalized": 40,
+    "Original": "MEDIUM",
+    "Product": 40
+  },
+  "Title": "5.1.1 EBS default encryption should be enabled",
+  "Types": [
+    "Software and Configuration Checks/Industry and Regulatory Standards/CIS AWS Foundations Benchmark"
+  ],
+  "UpdatedAt": "2025-10-14T05:22:38.671Z",
+  "Workflow": {
+    "Status": "NEW"
+  },
+  "WorkflowState": "NEW"
+}

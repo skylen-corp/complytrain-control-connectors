@@ -1,0 +1,35 @@
+"Compliance": {
+    "AssociatedStandards": [
+        {"StandardsId": "standards/aws-foundational-security-best-practices/v/1.0.0"},
+        {"StandardsId": "standards/service-managed-aws-control-tower/v/1.0.0"},
+        {"StandardsId": "standards/nist-800-53/v/5.0.0"}
+    ],
+    "RelatedRequirements": [
+        "NIST.800-53.r5 AC-4",
+        "NIST.800-53.r5 AC-4(21)",
+        "NIST.800-53.r5 SC-7",
+        "NIST.800-53.r5 SC-7(11)",
+        "NIST.800-53.r5 SC-7(16)",
+        "NIST.800-53.r5 SC-7(21)",
+        "NIST.800-53.r5 SC-7(4)",
+        "NIST.800-53.r5 SC-7(5)"
+    ],
+    "SecurityControlId": "EC2.18",
+    "SecurityControlParameters":[
+        {
+            "Name": "authorizedTcpPorts",
+            "Value": ["80", "443"]
+        },
+        {
+            "Name": "authorizedUdpPorts",
+            "Value": ["427"]
+        }
+    ],
+    "Status": "NOT_AVAILABLE",
+    "StatusReasons": [
+        {
+            "ReasonCode": "CONFIG_RETURNS_NOT_APPLICABLE",
+            "Description": "This finding has a compliance status of NOT AVAILABLE because AWS Config sent Security Hub CSPM a finding with a compliance state of Not Applicable. The potential reasons for a Not Applicable finding from Config are that (1) a resource has been moved out of scope of the Config rule; (2) the Config rule has been deleted; (3) the resource has been deleted; or (4) the logic of the Config rule itself includes scenarios where Not Applicable is returned. The specific reason why Not Applicable is returned is not available in the Config rule evaluation."
+        }
+    ]
+}

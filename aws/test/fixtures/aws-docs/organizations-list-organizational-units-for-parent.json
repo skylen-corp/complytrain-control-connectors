@@ -1,0 +1,14 @@
+{
+  "OrganizationalUnits": [
+    {
+      "Name": "AccountingDepartment",
+      "Arn": "arn:aws:organizations::111111111111:ou/o-exampleorgid/ou-examplerootid111-exampleouid111",
+      "Path": "o-exampleorgid/r-examplerootid111/ou-examplerootid111-exampleouid111/"
+    },
+    {
+      "Name": "ProductionDepartment",
+      "Arn": "arn:aws:organizations::222222222222:ou/o-exampleorgid/ou-examplerootid111-exampleouid222",
+      "Path": "o-exampleorgid/r-examplerootid111/ou-examplerootid111-exampleouid222/"
+    }
+  ]
+}

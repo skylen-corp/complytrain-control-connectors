@@ -1,6 +1,6 @@
 {
   "name": "@complytrain/control-connector-core",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "The ComplyTrain producer protocol, written once: enrollment, work polling, signed reports, trigger verification, check engines and the routing catalogue.",
   "license": "Apache-2.0",
   "type": "module",
