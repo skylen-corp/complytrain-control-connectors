@@ -66,7 +66,7 @@ provider "aws" {
   region = "eu-central-1" # the region that aggregates Security Hub findings
 }
 
-variable "complytrain_enrollment_token" {
+variable "enrollment_token" {
   type      = string
   sensitive = true
 }
@@ -76,7 +76,7 @@ module "complytrain_connector" {
 
   api_url          = "https://acme.api.complytrain.net"
   producer_code    = "aws-prod"
-  enrollment_token = var.complytrain_enrollment_token
+  enrollment_token = var.enrollment_token
   trigger_mode     = "poll"
 
   # Optional: narrow what the connector reads.
@@ -89,7 +89,7 @@ output "complytrain_secret_fingerprint" {
 }
 ```
 
-Pass the token from the environment rather than writing it into a file: `TF_VAR_complytrain_enrollment_token='ctet_…' terraform apply`. Each release of the module is the git tag `aws-v<version>`; the module runs that release's Lambda bundle, the same one the stack of that release runs.
+Pass the token from the environment rather than writing it into a file: `TF_VAR_enrollment_token='ctet_…' terraform apply`. Each release of the module is the git tag `aws-v<version>`; the module runs that release's Lambda bundle, the same one the stack of that release runs.
 
 ### Inputs
 
