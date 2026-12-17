@@ -162,6 +162,14 @@ export function combineReadings(readings: Array<{ checkId: string; reading: Chec
     };
 }
 
+/** The notes of the checks that examined something, each once, or null when there are none. */
+function assessedConclusion(readings: Array<{ reading: CheckReading }>): string | null {
+    const notes = [...new Set(readings.flatMap(r => r.reading.results.length > 0 && r.reading.note ? [r.reading.note] : []))];
+    if (notes.length === 0) return null;
+    const text = notes.join(' ');
+    return text.length <= LIMITS.maxConclusionChars ? text : `${text.slice(0, LIMITS.maxConclusionChars - 1)}…`;
+}
+
 function notAssessedConclusion(reasons: string[]): string {
     const text = `Not assessed. ${reasons.length > 0 ? reasons.join(' ') : 'The source had nothing to examine.'}`;
     return text.length <= LIMITS.maxConclusionChars ? text : `${text.slice(0, LIMITS.maxConclusionChars - 1)}…`;
@@ -269,7 +277,7 @@ export async function runWork(connector: Connector, options: RunOptions = {}): P
             // Nothing examined is not assessed, never passed: say why, in the report.
             const conclusion = combined.examined === 0
                 ? notAssessedConclusion(readings.flatMap(r => r.reading.notAssessedReason ? [r.reading.notAssessedReason] : []))
-                : null;
+                : assessedConclusion(readings);
             const result = await connector.client.submitControlReport(connector.credentials, item.bindingId, {
                 idempotencyKey: idempotencyKeyFor(item),
                 periodEnd: today,

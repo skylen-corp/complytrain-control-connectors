@@ -40,6 +40,13 @@ export interface CheckReading {
      * what to change. Ignored when there are results.
      */
     notAssessedReason?: string;
+    /**
+     * How to read the results, when the count needs a word of explanation,
+     * e.g. "resources the check excludes are counted as passed". Sent as the
+     * report's conclusion when something was examined, so it is seen whether
+     * or not anything failed. Ignored when there are no results.
+     */
+    note?: string;
 }
 
 export interface CheckEngine {

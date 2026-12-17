@@ -146,6 +146,51 @@ describe('running the work list', () => {
         }
     });
 
+    it('sends the engine\'s note as the conclusion of an assessed report, whether or not anything failed', async () => {
+        // Arrange
+        const occurrenceId = randomUUID();
+        const occurrence: OccurrenceWorkItem = { ...base, kind: 'occurrence', occurrenceId, scheduledDate: '2026-12-10', daysOpen: 0 };
+        const standIn = await startComplyTrainStandIn({ ...credentials, work: [occurrence] });
+        const note = 'Resources the check excludes are counted as passed.';
+        const { engine } = fixedEngine({ results: [{ resourceId: 'a', passed: true }], sourceEvaluatedAt: null, note },
+            { mode: 'unavailable' });
+        try {
+            // Act
+            await runWork({
+                client: new ComplyTrainClient({ baseUrl: standIn.url, userAgent: 'runner-test' }),
+                credentials, catalogue, engines: [engine], logger: silent
+            });
+
+            // Assert
+            const report = standIn.reports[0]?.report;
+            assert.equal(report?.examined, 1);
+            assert.equal(report?.passed, 1);
+            assert.equal(report?.conclusion, note);
+        } finally {
+            await standIn.close();
+        }
+    });
+
+    it('sends no conclusion for an assessed report whose engine gave no note', async () => {
+        // Arrange
+        const occurrenceId = randomUUID();
+        const occurrence: OccurrenceWorkItem = { ...base, kind: 'occurrence', occurrenceId, scheduledDate: '2026-12-10', daysOpen: 0 };
+        const standIn = await startComplyTrainStandIn({ ...credentials, work: [occurrence] });
+        const { engine } = fixedEngine({ results: [{ resourceId: 'a', passed: false }], sourceEvaluatedAt: null }, { mode: 'unavailable' });
+        try {
+            // Act
+            await runWork({
+                client: new ComplyTrainClient({ baseUrl: standIn.url, userAgent: 'runner-test' }),
+                credentials, catalogue, engines: [engine], logger: silent
+            });
+
+            // Assert
+            assert.equal(standIn.reports[0]?.report.conclusion, undefined);
+        } finally {
+            await standIn.close();
+        }
+    });
+
     it('narrows a check by the optional dimensions the target has, and only those', async () => {
         // Arrange
         const scopes: CheckScope[] = [];
