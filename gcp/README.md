@@ -36,7 +36,7 @@ provider "google" {
   region  = "europe-west3"
 }
 
-variable "complytrain_enrollment_token" {
+variable "enrollment_token" {
   type      = string
   sensitive = true
 }
@@ -46,7 +46,7 @@ module "complytrain_connector" {
 
   api_url          = "https://acme.api.complytrain.net"
   producer_code    = "gcp-prod"
-  enrollment_token = var.complytrain_enrollment_token
+  enrollment_token = var.enrollment_token
   trigger_mode     = "poll"
 
   organization_id = "595779152576"
@@ -63,7 +63,7 @@ output "complytrain_secret_fingerprint" {
 }
 ```
 
-Pass the token from the environment rather than writing it into a file: `TF_VAR_complytrain_enrollment_token='ctet_…' terraform apply`. It needs Terraform 1.11 or later (the enrollment token is a write-only argument, so it is never stored in the Terraform state), `hashicorp/google` 8.12 or later within 8.x, `hashicorp/http` 3.6.3 or later within 3.x, `hashicorp/random` 3.9.1 or later within 3.x and `hashicorp/time` 0.14.2 or later within 0.x. Each release of the module is the git tag `gcp-v<version>`, and runs that release's image.
+Pass the token from the environment rather than writing it into a file: `TF_VAR_enrollment_token='ctet_…' terraform apply`. It needs Terraform 1.11 or later (the enrollment token is a write-only argument, so it is never stored in the Terraform state), `hashicorp/google` 8.12 or later within 8.x, `hashicorp/http` 3.6.3 or later within 3.x, `hashicorp/random` 3.9.1 or later within 3.x and `hashicorp/time` 0.14.2 or later within 0.x. Each release of the module is the git tag `gcp-v<version>`, and runs that release's image.
 
 The enrollment token lives 15 minutes unless your organisation set a longer lifetime in ComplyTrain. If it expires before the apply enrolls, issue a new one in ComplyTrain.
 
