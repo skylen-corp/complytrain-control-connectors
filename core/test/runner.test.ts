@@ -33,6 +33,29 @@ describe('combining check readings', () => {
         assert.equal(combined.sourceEvaluatedAt?.toISOString(), '2026-12-10T06:00:00.000Z');
     });
 
+    it('claims no source time when a check that examined something cannot say when it evaluated', () => {
+        // Act
+        const combined = combineReadings([
+            { checkId: 'timed', reading: { results: [{ resourceId: 'a', passed: true }], sourceEvaluatedAt: new Date('2026-12-10T08:00:00Z') } },
+            { checkId: 'untimed', reading: { results: [{ resourceId: 'a', passed: true }], sourceEvaluatedAt: null } }
+        ]);
+
+        // Assert
+        assert.equal(combined.sourceEvaluatedAt, null);
+    });
+
+    it('takes no time from a check that examined nothing', () => {
+        // Act
+        const combined = combineReadings([
+            { checkId: 'examined', reading: { results: [{ resourceId: 'a', passed: true }], sourceEvaluatedAt: new Date('2026-12-10T08:00:00Z') } },
+            { checkId: 'empty-untimed', reading: { results: [], sourceEvaluatedAt: null } },
+            { checkId: 'empty-older', reading: { results: [], sourceEvaluatedAt: new Date('2026-12-01T00:00:00Z') } }
+        ]);
+
+        // Assert
+        assert.equal(combined.sourceEvaluatedAt?.toISOString(), '2026-12-10T08:00:00.000Z');
+    });
+
     it('reports nothing examined, and no source time when no source gave one', () => {
         assert.deepEqual(combineReadings([{ checkId: 'x', reading: { results: [], sourceEvaluatedAt: null } }]),
             { examined: 0, passed: 0, findings: [], sourceEvaluatedAt: null });
