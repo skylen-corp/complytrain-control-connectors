@@ -158,3 +158,9 @@ vite.config.ts.timestamp-*
 
 # Copied from the repository root at build time, so the package carries its licence.
 core/LICENSE
+
+# Terraform working state, never committed.
+.terraform/
+*.tfstate
+*.tfstate.*
+.terraform.lock.hcl.tmp
