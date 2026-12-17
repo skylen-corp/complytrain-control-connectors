@@ -1,0 +1,3 @@
+# A reusable module's lock file is ignored by every configuration that uses the module; the root
+# module that calls it pins the provider builds in its own lock file.
+.terraform.lock.hcl

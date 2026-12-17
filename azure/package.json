@@ -11,7 +11,10 @@
   "scripts": {
     "prepare-core": "npm run build -w @complytrain/control-connector-core",
     "typecheck": "npm run prepare-core && tsc -p tsconfig.json",
-    "test": "npm run prepare-core && node --test \"test/**/*.test.ts\""
+    "test": "npm run prepare-core && node --test \"test/**/*.test.ts\"",
+    "build": "npm run prepare-core && node scripts/package-function.ts",
+    "generate:catalogue": "node scripts/generate-catalogue.ts",
+    "lint:static": "sh scripts/static-checks.sh"
   },
   "dependencies": {
     "@azure/arm-policyinsights": "6.0.0",

@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "pack": { "code": "azure-security-controls", "version": "1.0.0" },
+  "source": { "url": "https://management.azure.com/providers/Microsoft.Security/assessmentMetadata?api-version=2025-05-04", "retrieved": "2026-12-17", "generator": "azure/scripts/generate-catalogue.ts" },
+  "routes": [
+    {"controlCode":"AZ-21300918-b2e3-0346-785f-c77ff57d243b","checks":[{"engine":"defender-for-cloud","checkId":"21300918-b2e3-0346-785f-c77ff57d243b"},{"engine":"azure-policy","checkId":"26a828e1-e88f-464e-bbb3-c134a282b9de"}],"targetKinds":["azure"],"scopeDimensions":[],"optionalDimensions":["azure_management_group","azure_subscription"]}
+  ]
+}
