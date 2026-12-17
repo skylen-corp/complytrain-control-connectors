@@ -1,0 +1,50 @@
+{
+  "access": {},
+  "canonicalName": "organizations/595779152576/sources/SOURCE_ID/findings/FINDING_ID",
+  "category": "OPEN_FIREWALL",
+  "compliances": [
+    {
+      "standard": "pci",
+      "ids": [
+        "1.2.1"
+      ]
+    }
+  ],
+  "contacts": {
+    "security": {
+      "contacts": [
+        {
+          "email": "test.user@dummy.xyz"
+        }
+      ]
+    },
+    "technical": {
+      "contacts": [
+        {
+          "email": "test.user@dummy.xyz"
+        }
+      ]
+    }
+  },
+  "createTime": "2021-07-20T08:33:25.343Z",
+  "database": {},
+  "eventTime": "2022-07-19T07:44:38.374Z",
+  "exfiltration": {},
+  "externalUri": "dummy.domain.com",
+  "indicator": {},
+  "kernelRootkit": {},
+  "kubernetes": {},
+  "mitreAttack": {},
+  "mute": "MUTED",
+  "muteInitiator": "Muted by test.user@dummy.xyz",
+  "muteUpdateTime": "2022-03-08T05:41:06.507Z",
+  "name": "organizations/595779152576/sources/SOURCE_ID/findings/FINDING_ID",
+  "parent": "organizations/595779152576/sources/SOURCE_ID",
+  "parentDisplayName": "Security Health Analytics",
+  "resourceName": "//compute.googleapis.com/projects/calcium-vial-280707/global/firewalls/3199326669616479704",
+  "severity": "HIGH",
+  "sourceDisplayName": "Sanity_grc",
+  "state": "ACTIVE",
+  "vulnerability": {},
+  "workflowState": "NEW"
+}

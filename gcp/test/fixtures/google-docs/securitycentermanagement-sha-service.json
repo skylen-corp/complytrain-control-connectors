@@ -1,0 +1,23 @@
+{
+  "effectiveEnablementState": "ENABLED",
+  "intendedEnablementState": "ENABLED",
+  "modules": {
+    "ACCESS_AWSCLOUDSHELLFULLACCESS_RESTRICTED": {
+      "effectiveEnablementState": "DISABLED"
+    },
+    "ACCESS_KEYS_ROTATED_90_DAYS_LESS": {
+      "effectiveEnablementState": "ENABLED"
+    },
+    "ACCESS_TRANSPARENCY_DISABLED": {
+      "effectiveEnablementState": "ENABLED"
+    },
+    "ADMIN_SERVICE_ACCOUNT": {
+      "effectiveEnablementState": "ENABLED"
+    },
+    "ALLOYDB_AUTO_BACKUP_DISABLED": {
+      "effectiveEnablementState": "DISABLED"
+    }
+  },
+  "name": "projects/1070293378382/locations/global/securityCenterServices/SECURITY_HEALTH_ANALYTICS",
+  "updateTime": "2026-02-11T21:15:41.269584764Z"
+}

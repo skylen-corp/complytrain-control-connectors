@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   packages:
-    name: Core and AWS connector (typecheck, test, build, pack)
+    name: Core and connectors (typecheck, test, build, pack)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -72,3 +72,39 @@ jobs:
         run: docker run --rm -e GITHUB_TOKEN -v "$PWD/aws/terraform":/data -w /data --entrypoint sh ghcr.io/terraform-linters/tflint:v0.66.0@sha256:65b9944a9274c4989492c1d79998c2801664bf8a55fddb4bd3a9e6d73a006ddc -c 'tflint --init && tflint --format compact'
       - name: checkov
         run: docker run --rm -v "$PWD/aws/terraform":/tf bridgecrew/checkov:3.4.15@sha256:acd111fb24e3d81856817aa2fbd113f39f0d40fcc895fb7670e5421731a053bc -d /tf --framework terraform --compact --quiet
+
+  gcp-image-terraform:
+    name: Google Cloud connector (image, hadolint, Terraform fmt, validate, tflint, checkov)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Bundle
+        run: npm run build -w @complytrain/control-connector-gcp
+      - name: Build the image
+        run: docker build --platform linux/amd64 -t complytrain-gcp-connector:ci gcp
+      - name: The image loads every client and the catalogue
+        run: docker run --rm --network none complytrain-gcp-connector:ci
+      - name: hadolint
+        run: docker run --rm -i hadolint/hadolint:v2.16.1@sha256:e34c5043282e5d76212d5aff8e0cf002fb9348d6ccf19bd487b4a4675a16ff6d < gcp/Dockerfile
+      - name: checkov (Dockerfile)
+        run: docker run --rm -v "$PWD/gcp/Dockerfile":/src/Dockerfile:ro bridgecrew/checkov:3.4.15@sha256:acd111fb24e3d81856817aa2fbd113f39f0d40fcc895fb7670e5421731a053bc -f /src/Dockerfile --framework dockerfile --compact --quiet
+      - name: terraform fmt
+        run: docker run --rm -v "$PWD/gcp/terraform":/w -w /w hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f fmt -check -diff -recursive
+      - name: terraform validate
+        run: |
+          docker run --rm -v "$PWD/gcp/terraform":/w -w /w hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f init -backend=false -input=false
+          docker run --rm -v "$PWD/gcp/terraform":/w -w /w hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f validate
+      - name: tflint
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: docker run --rm -e GITHUB_TOKEN -v "$PWD/gcp/terraform":/data -w /data --entrypoint sh ghcr.io/terraform-linters/tflint:v0.66.0@sha256:65b9944a9274c4989492c1d79998c2801664bf8a55fddb4bd3a9e6d73a006ddc -c 'tflint --init && tflint --format compact'
+      - name: checkov (Terraform)
+        run: docker run --rm -v "$PWD/gcp/terraform":/tf bridgecrew/checkov:3.4.15@sha256:acd111fb24e3d81856817aa2fbd113f39f0d40fcc895fb7670e5421731a053bc -d /tf --framework terraform --compact --quiet

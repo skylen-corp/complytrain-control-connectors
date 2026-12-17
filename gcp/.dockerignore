@@ -1,0 +1,5 @@
+# Only the bundle goes into the image.
+*
+!dist/connector.mjs
+!dist/LICENSE
+!dist/THIRD-PARTY-NOTICES.txt
