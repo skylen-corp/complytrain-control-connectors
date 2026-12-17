@@ -47,3 +47,28 @@ jobs:
           "$RUNNER_TEMP/cfn-lint/bin/pip" install --quiet cfn-lint==1.63.0
       - name: Lint the template
         run: '"$RUNNER_TEMP/cfn-lint/bin/cfn-lint" aws/template/connector.yaml'
+
+  aws-terraform:
+    name: AWS Terraform module (fmt, validate, tflint, checkov)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Pinned images; none needs an AWS account or credentials. init only downloads the providers
+      # from the Terraform registry, so validate can check the module against their schemas.
+      - name: terraform fmt
+        run: docker run --rm -v "$PWD/aws/terraform":/w -w /w hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f fmt -check -diff -recursive
+      - name: terraform validate
+        run: |
+          docker run --rm -v "$PWD/aws/terraform":/w -w /w hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f init -backend=false -input=false
+          docker run --rm -v "$PWD/aws/terraform":/w -w /w hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f validate
+      - name: tflint
+        env:
+          # tflint downloads its AWS ruleset (pinned in aws/terraform/.tflint.hcl) from GitHub
+          # releases, which rate-limits anonymous requests. The job token only reads public releases.
+          GITHUB_TOKEN: ${{ github.token }}
+        run: docker run --rm -e GITHUB_TOKEN -v "$PWD/aws/terraform":/data -w /data --entrypoint sh ghcr.io/terraform-linters/tflint:v0.66.0@sha256:65b9944a9274c4989492c1d79998c2801664bf8a55fddb4bd3a9e6d73a006ddc -c 'tflint --init && tflint --format compact'
+      - name: checkov
+        run: docker run --rm -v "$PWD/aws/terraform":/tf bridgecrew/checkov:3.4.15@sha256:acd111fb24e3d81856817aa2fbd113f39f0d40fcc895fb7670e5421731a053bc -d /tf --framework terraform --compact --quiet

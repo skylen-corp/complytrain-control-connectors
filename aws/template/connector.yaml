@@ -242,6 +242,8 @@ Resources:
           SCHEDULE_GROUP: !Ref ScheduleGroup
           SCHEDULER_ROLE_ARN: !GetAtt SchedulerRole.Arn
           RECHECK_WAIT_SECONDS: !Ref RecheckWaitSeconds
+          # Names the stack's parameters in what the connector tells you to do.
+          INSTALLED_WITH: cloudformation
 
   SchedulerRole:
     Type: AWS::IAM::Role

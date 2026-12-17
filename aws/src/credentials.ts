@@ -1,14 +1,15 @@
 /**
- * The connector's credentials, kept in the stack's Secrets Manager secret.
+ * The connector's credentials, kept in the install's Secrets Manager secret.
  *
- * The stack creates the secret holding only the single-use enrollment token
- * from the install link: `{"enrollmentToken":"ctet_…"}`. The first run
- * exchanges the token for the signing secret and replaces the secret's value
- * with the credentials; the token is spent and kept nowhere.
+ * The stack (or the Terraform module) creates the secret holding only the
+ * single-use enrollment token from the install link:
+ * `{"enrollmentToken":"ctet_…"}`. The first run exchanges the token for the
+ * signing secret and replaces the secret's value with the credentials; the
+ * token is spent and kept nowhere.
  *
- * Updating the stack with a new token writes the token back into the secret,
- * and the next run enrolls again. That is how a connector is moved to another
- * trigger mode, or re-connected after its secret was revoked in ComplyTrain.
+ * Applying a new token writes the token back into the secret, and the next run
+ * enrolls again. That is how a connector is moved to another trigger mode, or
+ * re-connected after its secret was revoked in ComplyTrain.
  */
 
 import {
@@ -18,6 +19,7 @@ import {
     ComplyTrainApiError, PROTOCOL_VERSION, fingerprintSecret,
     type ComplyTrainClient, type Logger, type ProducerCredentials
 } from '@complytrain/control-connector-core';
+import { installerWording, type Installer } from './installer.ts';
 
 export type TriggerMode = 'webhook' | 'poll';
 
@@ -57,8 +59,10 @@ export interface EnrollmentContext {
     triggerMode: TriggerMode;
     /** The Function URL, in webhook mode. */
     triggerUrl: string | null;
-    /** The ProducerCode stack parameter, compared with the code ComplyTrain answers. */
+    /** The producer code the connector was installed with, compared with the code ComplyTrain answers. */
     expectedProducerCode: string;
+    /** Names the setting a new token goes into, in the messages. */
+    installer: Installer;
     logger: Logger;
 }
 
@@ -99,7 +103,7 @@ export class CredentialStore {
 
     /**
      * Replace the token with what became of it, only if the secret still
-     * holds that token. A stack update may have written a new token since this
+     * holds that token. An update may have written a new token since this
      * run read the old one, and the new token must not be lost.
      */
     async replaceToken(token: string, value: EnrolledCredentials | PendingEnrollment): Promise<boolean> {
@@ -129,18 +133,19 @@ export class CredentialStore {
  */
 export async function ensureEnrolled(context: EnrollmentContext): Promise<Enrollment> {
     const store = new CredentialStore(context.secretsManager, context.secretId);
+    const wording = installerWording(context.installer);
     const stored = await store.read();
     if (stored.kind === 'enrolled') return { status: 'enrolled', credentials: stored.credentials, enrolledNow: false };
     if (stored.kind === 'empty') {
-        return { status: 'missing', message: 'The connector\'s secret holds neither credentials nor an enrollment token. Issue a new enrollment token in ComplyTrain and update the stack\'s EnrollmentToken parameter with it.' };
+        return { status: 'missing', message: `The connector's secret holds neither credentials nor an enrollment token. Issue a new enrollment token in ComplyTrain and ${wording.applyNewToken}.` };
     }
 
     const { enrollmentToken, refused } = stored.pending;
-    if (refused) return { status: 'refused', message: refusalMessage(refused) };
+    if (refused) return { status: 'refused', message: refusalMessage(refused, context.installer) };
     if (!ENROLLMENT_TOKEN.test(enrollmentToken)) {
-        const invalid = { status: 400, code: 'TOKEN_MALFORMED', message: 'The EnrollmentToken parameter is not an enrollment token (ctet_ followed by 43 characters).', at: new Date().toISOString() };
+        const invalid = { status: 400, code: 'TOKEN_MALFORMED', message: `${wording.tokenSetting} is not an enrollment token (ctet_ followed by 43 characters).`, at: new Date().toISOString() };
         await store.replaceToken(enrollmentToken, { enrollmentToken, refused: invalid });
-        return { status: 'refused', message: refusalMessage(invalid) };
+        return { status: 'refused', message: refusalMessage(invalid, context.installer) };
     }
 
     try {
@@ -154,7 +159,7 @@ export async function ensureEnrolled(context: EnrollmentContext): Promise<Enroll
             throw new Error('ComplyTrain\'s enrollment answer is inconsistent: the secret does not match its fingerprint');
         }
         if (answer.producerCode !== context.expectedProducerCode) {
-            context.logger.warn('ComplyTrain enrolled this connector as a different producer than the ProducerCode parameter names', {
+            context.logger.warn('ComplyTrain enrolled this connector as a different producer than the one it was installed with', {
                 producerCode: answer.producerCode, parameter: context.expectedProducerCode
             });
         }
@@ -178,13 +183,13 @@ export async function ensureEnrolled(context: EnrollmentContext): Promise<Enroll
             const refusal = { status: error.status, code: error.code, message: error.message, at: new Date().toISOString() };
             await store.replaceToken(enrollmentToken, { enrollmentToken, refused: refusal });
             context.logger.error('ComplyTrain refused the enrollment token', { status: error.status, code: error.code });
-            return { status: 'refused', message: refusalMessage(refusal) };
+            return { status: 'refused', message: refusalMessage(refusal, context.installer) };
         }
         throw error;
     }
 }
 
-function refusalMessage(refused: NonNullable<PendingEnrollment['refused']>): string {
+function refusalMessage(refused: NonNullable<PendingEnrollment['refused']>, installer: Installer): string {
     return `ComplyTrain refused the enrollment token at ${refused.at} (${refused.code ?? `HTTP ${refused.status}`}): ${refused.message} `
-        + 'Issue a new enrollment token in ComplyTrain and update the stack\'s EnrollmentToken parameter with it.';
+        + `Issue a new enrollment token in ComplyTrain and ${installerWording(installer).applyNewToken}.`;
 }

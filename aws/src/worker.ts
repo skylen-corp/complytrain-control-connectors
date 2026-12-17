@@ -22,6 +22,7 @@ import {
 import type { AwsClients } from './aws-clients.ts';
 import { ensureEnrolled, producerCredentials, type Enrollment } from './credentials.ts';
 import { functionIdentity, type WorkerEnvironment } from './environment.ts';
+import { installerWording } from './installer.ts';
 import { AccountResolver } from './scope.ts';
 import { SecurityHubEngine } from './security-hub-engine.ts';
 import { ConnectorState, type PendingSet } from './state.ts';
@@ -73,6 +74,7 @@ export function enrollmentContext(deps: WorkerDeps, accountId: string) {
         triggerMode: deps.env.triggerMode,
         triggerUrl: deps.env.triggerUrl,
         expectedProducerCode: deps.env.producerCode,
+        installer: deps.env.installedWith,
         logger: deps.logger
     };
 }
@@ -106,9 +108,10 @@ export async function runWorker(action: WorkerAction, context: LambdaContext, de
             return { status: 'not_enrolled', message: enrollment.message };
         }
         if (enrollment.credentials.triggerMode !== deps.env.triggerMode) {
-            log.error('The stack\'s TriggerMode differs from the mode ComplyTrain registered at enrollment; polling continues. '
-                + 'Issue a new enrollment token in ComplyTrain and update the stack with it to change the mode.', {
-                stack: deps.env.triggerMode, enrolled: enrollment.credentials.triggerMode
+            const wording = installerWording(deps.env.installedWith);
+            log.error(`The connector's ${wording.triggerModeSetting} differs from the mode ComplyTrain registered at enrollment; polling continues. `
+                + `To change the mode, issue a new enrollment token in ComplyTrain and ${wording.applyNewTokenAndMode}.`, {
+                installed: deps.env.triggerMode, enrolled: enrollment.credentials.triggerMode
             });
         }
 

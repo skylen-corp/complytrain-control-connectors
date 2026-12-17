@@ -1,10 +1,11 @@
 # ComplyTrain control connector for AWS
 
-The connector reads your **AWS Security Hub CSPM** control findings and reports them, signed, to your ComplyTrain organisation as evidence for your controls. It runs in your AWS account as two small Lambda functions, installed with one CloudFormation stack. ComplyTrain never receives AWS credentials and never calls AWS.
+The connector reads your **AWS Security Hub CSPM** control findings and reports them, signed, to your ComplyTrain organisation as evidence for your controls. It runs in your AWS account as two small Lambda functions, installed with one CloudFormation stack or, if you manage your AWS accounts with Terraform, with the Terraform module in [`terraform/`](terraform/). ComplyTrain never receives AWS credentials and never calls AWS.
 
 - [Before you install](#before-you-install)
 - [Install](#install)
 - [Parameters](#parameters)
+- [Install with Terraform](#install-with-terraform)
 - [How "Re-evaluate now" reaches the connector](#how-re-evaluate-now-reaches-the-connector)
 - [What the connector reads, and how it counts](#what-the-connector-reads-and-how-it-counts)
 - [Why a result can lag the Security Hub console](#why-a-result-can-lag-the-security-hub-console)
@@ -49,6 +50,83 @@ The enrollment token lives 15 minutes unless your organisation set a longer life
 These parameters are the boundary of what the connector reads. A ComplyTrain control bound to a target outside them is reported as **not assessed**, never read.
 
 Scoping by organisational unit needs this account to be able to list AWS Organizations accounts (`organizations:ListAccountsForParent`, `ListOrganizationalUnitsForParent`). Only the Organizations management account, or an account it delegated Organizations administration to (for example with an Organizations resource-based delegation policy), may do that; the Security Hub delegated administrator is not one by default. Without it, scope by `AccountIds` instead.
+
+## Install with Terraform
+
+The module in [`terraform/`](terraform/) installs the same resources, with the same permissions, as the CloudFormation stack; a test (`test/terraform-drift.test.ts`) fails whenever the two differ. Install one or the other in an account, not both. Everything else in this README applies to both: read *parameter* as *variable* (`ApiUrl` is `api_url`, and so on).
+
+It needs Terraform 1.11 or later (the enrollment token is a write-only argument, so it is never stored in the Terraform state), the `hashicorp/aws` provider 6.75 or later within 6.x, and `hashicorp/random` 3.9.1 or later within 3.x. Configure the AWS provider for the Security Hub delegated administrator account and the region that aggregates findings, as for the stack ([Before you install](#before-you-install)). The identity that runs Terraform needs the same permissions as one that creates the stack: to create the IAM roles, functions, secret, table, schedules and log groups below, and to read the release bundle from `complytrain-connectors-<region>`.
+
+### Example
+
+In ComplyTrain, choose **Connect AWS** and the Terraform option. ComplyTrain shows the values to fill in, with a fresh single-use enrollment token.
+
+```hcl
+provider "aws" {
+  region = "eu-central-1" # the region that aggregates Security Hub findings
+}
+
+variable "complytrain_enrollment_token" {
+  type      = string
+  sensitive = true
+}
+
+module "complytrain_connector" {
+  source = "git::https://github.com/skylen-corp/complytrain-control-connectors.git//aws/terraform?ref=aws-v1.0.0"
+
+  api_url          = "https://acme.api.complytrain.net"
+  producer_code    = "aws-prod"
+  enrollment_token = var.complytrain_enrollment_token
+  trigger_mode     = "poll"
+
+  # Optional: narrow what the connector reads.
+  # account_ids = ["111122223333"]
+  # regions     = ["eu-central-1", "eu-west-1"]
+}
+
+output "complytrain_secret_fingerprint" {
+  value = module.complytrain_connector.secret_fingerprint
+}
+```
+
+Pass the token from the environment rather than writing it into a file: `TF_VAR_complytrain_enrollment_token='ctet_…' terraform apply`. Each release of the module is the git tag `aws-v<version>`; the module runs that release's Lambda bundle, the same one the stack of that release runs.
+
+### Inputs
+
+| Variable | Type | Default | Meaning |
+|---|---|---|---|
+| `api_url` | string | required | Your organisation's ComplyTrain API origin, e.g. `https://acme.api.complytrain.net`. |
+| `producer_code` | string | required | The producer ComplyTrain created for this connector. |
+| `enrollment_token` | string, sensitive | required | The single-use token. Write-only: Terraform writes it into the module's secret and keeps only a 48-bit prefix of its SHA-256 hash, to notice a new token. |
+| `trigger_mode` | string | `poll` | `poll` or `webhook`; see [How "Re-evaluate now" reaches the connector](#how-re-evaluate-now-reaches-the-connector). |
+| `organizational_unit_ids` | list(string) | `[]` | `ou-…` or `r-…` ids. Only accounts under them are read. Empty: the whole organisation. |
+| `account_ids` | list(string) | `[]` | 12-digit account ids. Only these are read. Empty: every account in scope. |
+| `regions` | list(string) | `[]` | Only findings from these regions are read. Empty: every aggregated region. |
+| `recheck_wait_seconds` | number | `600` | After asking AWS Config to evaluate a control again, how long to wait before reading and reporting (60–3600). |
+| `log_retention_in_days` | number | `90` | How long the functions' logs are kept; one of CloudWatch Logs' retention periods. |
+
+The variables validate their values as the stack's parameters do, so a malformed value fails at `terraform plan`.
+
+### Outputs
+
+| Output | Meaning |
+|---|---|
+| `secret_fingerprint` | SHA-256 of the signing secret. ComplyTrain shows the same fingerprint for the producer. |
+| `worker_log_group` | The worker's log group, where the connector logs each run. |
+
+### Enrollment
+
+Terraform has no custom resources, so the module enrolls by invoking the worker function once (`aws_lambda_invocation`) after creating it. If ComplyTrain refuses the token, cannot be reached, or Security Hub cannot be read, `terraform apply` fails with the reason in the error. Unlike a stack, Terraform rolls nothing back: the resources created so far stay, and the schedule is not created until the connector is enrolled. Fix the cause (for a refused or expired token, issue a new one in ComplyTrain and set `enrollment_token` to it) and run `terraform apply` again; the enrollment runs again until it succeeds.
+
+**Re-enroll** (a revoked secret, a changed trigger mode): issue a new token in ComplyTrain, set `enrollment_token` to it (and `trigger_mode` to the new mode, if it changes) and apply. The new token replaces the credentials. Changing `trigger_mode` without a new token fails at the enrollment with that explanation. Because Terraform does not roll back, the functions are then already configured for the new mode while ComplyTrain keeps the mode it enrolled; the connector keeps asking for work on its old schedule and logs the mismatch on every run. Set `trigger_mode` back, or apply it together with a new token.
+
+### Uninstall
+
+Run `terraform destroy` (or remove the module and apply). It removes everything the module created. Secrets Manager keeps the deleted secret recoverable for its default 30-day recovery window, then deletes it. Then remove or disable the producer in ComplyTrain, after which ComplyTrain refuses the connector's secret.
+
+### What the module creates
+
+The resources of [What the stack creates](#what-the-stack-creates), named `complytrain-…-<install id>` (a random id kept in the Terraform state, as a stack has its own id), with one difference: instead of the `Enrollment` custom resource, an `aws_lambda_invocation` of the worker enrolls, and a `terraform_data` resource holds the inputs whose change enrolls again (`api_url`, `producer_code`, `trigger_mode`, `enrollment_token`).
 
 ## How "Re-evaluate now" reaches the connector
 
@@ -157,8 +235,18 @@ npm run lint:template -w @complytrain/control-connector-aws   # needs cfn-lint 1
 
 **Tests.** The connector's real AWS SDK v3 clients are given a request handler that replays AWS's documented example responses (`test/support/replay.ts`, sources in `test/fixtures/SOURCES.md`); the SDK still serialises, signs, parses, retries and paginates. ComplyTrain is played by a local server that checks every signature (`core/test/support/complytrain-stand-in.ts`); the protocol itself is proven against the real application by ComplyTrain's contract test. The documented examples are to be replaced by captures from a sandbox account (skylen-corp/complytrain#5377).
 
-**Static checks.** CI runs `cfn-lint` on the template; it needs no AWS credentials. Validating the roles' policies with IAM Access Analyzer (`aws accessanalyzer validate-policy`) needs AWS credentials, so it runs in the scheduled live run of #5377, not in CI.
+**Static checks.** CI runs `cfn-lint` on the template, and `terraform fmt -check`, `terraform validate`, `tflint` (with the AWS ruleset, `terraform/.tflint.hcl`) and `checkov` on the Terraform module, from pinned container images; none needs AWS credentials. A checkov check the module does not meet is skipped next to the resource, with the reason (`#checkov:skip=…`). To run them locally (Docker), from `aws/terraform`:
+
+```
+docker run --rm -v "$PWD":/w -w /w hashicorp/terraform:1.17.3 fmt -check -diff -recursive
+docker run --rm -v "$PWD":/w -w /w hashicorp/terraform:1.17.3 init -backend=false -input=false
+docker run --rm -v "$PWD":/w -w /w hashicorp/terraform:1.17.3 validate
+docker run --rm -v "$PWD":/data -w /data --entrypoint sh ghcr.io/terraform-linters/tflint:v0.66.0 -c 'tflint --init && tflint --format compact'
+docker run --rm -v "$PWD":/tf bridgecrew/checkov:3.4.15 -d /tf --framework terraform --compact --quiet
+```
+
+**The two installs stay identical.** `test/terraform-drift.test.ts` reads the template and the module as written (no Terraform, no AWS) and fails on any difference in resources, conditions, properties, IAM policy statements, inputs or outputs. A property or argument it does not know how to compare is a difference too, until the test says how the other install matches it. The module's release version (`local.release_version` in `terraform/main.tf`) is compared through the bundle's S3 key with the template's, which `template.test.ts` keeps in step with the package version. Validating the roles' policies with IAM Access Analyzer (`aws accessanalyzer validate-policy`) needs AWS credentials, so it runs in the scheduled live run of #5377, not in CI.
 
 **The routing catalogue** (`catalogue/aws-security-controls.json`) routes one ComplyTrain control per Security Hub control: the control code is `AWS-` and the Security Hub control id (`AWS-S3.1`), so it cannot collide with another pack's or a tenant's own codes. A route is narrowed by whichever of `aws_account`, `aws_ou` and `region` the bound target names (the core's `optionalDimensions`). The ids come from AWS's controls reference (https://docs.aws.amazon.com/securityhub/latest/userguide/securityhub-controls-reference.html); the file records the source and the date it was retrieved. Regenerate it with `npm run generate:catalogue -w @complytrain/control-connector-aws` (or `node aws/scripts/generate-catalogue.ts --from <saved page>`). The curated pack version (skylen-corp/complytrain#5379) replaces it, keeping the same codes.
 
-**Release.** The template names the bundle `s3://complytrain-connectors-<region>/aws/<version>/connector-lambda.zip`; the template itself is served from `aws/latest/connector.yaml` in the same buckets. `template.test.ts` keeps the bundle version and the package version in step.
+**Release.** The template and the Terraform module name the bundle `s3://complytrain-connectors-<region>/aws/<version>/connector-lambda.zip`; the template itself is served from `aws/latest/connector.yaml` in the same buckets, and the module from the git tag `aws-v<version>`. `template.test.ts` keeps the bundle version and the package version in step.

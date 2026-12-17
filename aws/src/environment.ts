@@ -1,11 +1,12 @@
 /**
- * The functions' configuration, which the template passes as environment
- * variables. Read once per cold start and checked, so a broken stack fails at
- * its first run with a message that names the parameter.
+ * The functions' configuration, which the template (or the Terraform module)
+ * passes as environment variables. Read once per cold start and checked, so a
+ * broken install fails at its first run with a message that names the setting.
  */
 
 import { parseStackScope, type StackScope } from './scope.ts';
 import type { TriggerMode } from './credentials.ts';
+import { INSTALLERS, type Installer } from './installer.ts';
 
 export class ConfigurationError extends Error {
     constructor(message: string) {
@@ -44,6 +45,8 @@ export interface WorkerEnvironment {
     scheduleGroup: string;
     schedulerRoleArn: string;
     recheckWaitSeconds: number;
+    /** The CloudFormation template or the Terraform module, so messages name the right setting. */
+    installedWith: Installer;
 }
 
 export interface ReceiverEnvironment {
@@ -70,6 +73,10 @@ export function workerEnvironment(env: Env): WorkerEnvironment {
     if (triggerMode === 'webhook' && (triggerUrl === null || !triggerUrl.startsWith('https://'))) {
         throw new ConfigurationError('TRIGGER_URL must be the connector\'s https Function URL in webhook mode');
     }
+    const installedWith = required(env, 'INSTALLED_WITH');
+    if (!(INSTALLERS as readonly string[]).includes(installedWith)) {
+        throw new ConfigurationError(`INSTALLED_WITH must be ${INSTALLERS.join(' or ')}, got "${installedWith}"`);
+    }
     let stackScope: StackScope;
     try {
         stackScope = parseStackScope({
@@ -91,7 +98,8 @@ export function workerEnvironment(env: Env): WorkerEnvironment {
         stateTable: required(env, 'STATE_TABLE'),
         scheduleGroup: required(env, 'SCHEDULE_GROUP'),
         schedulerRoleArn: required(env, 'SCHEDULER_ROLE_ARN'),
-        recheckWaitSeconds: seconds(env, 'RECHECK_WAIT_SECONDS', 60, 3600)
+        recheckWaitSeconds: seconds(env, 'RECHECK_WAIT_SECONDS', 60, 3600),
+        installedWith: installedWith as Installer
     };
 }
 
