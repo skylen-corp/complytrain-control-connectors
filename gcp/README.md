@@ -19,7 +19,7 @@ The connector reads your **Security Command Center** findings from **Security He
 
 ## Before you install
 
-- **Security Command Center must be activated**, with **Security Health Analytics** enabled, for the organisation, folders or projects the connector reads. Any tier works (Standard, Premium, Enterprise); which detectors exist depends on the tier, and the connector reports a control whose detector your tier lacks as *not assessed*, with that reason. The install checks that it can read findings and search Cloud Asset Inventory in every place it was installed to read, and fails with the reason if it cannot.
+- **Security Command Center must be activated**, with **Security Health Analytics** enabled, for the organisation, folders or projects the connector reads. Any tier works (Standard, Premium, Enterprise), activated for the organisation or for projects; which detectors exist depends on the tier and the activation, and the connector reports a control whose detector yours lacks as *not assessed*, with that reason. For an install of listed projects, say how Security Command Center is activated (`scc_activation`; see [Which activation offers a detector](#which-activation-offers-a-detector)). The install checks that it can read findings and search Cloud Asset Inventory in every place it was installed to read, and fails with the reason if it cannot.
 - **Choose a host project** for the connector's own resources (`project_id`): a security or tooling project is typical. The connector reads findings in other projects through the roles the module grants at the organisation, folders or projects you name; it needs nothing else in them.
 - **Data residency.** If you activated Security Command Center with data residency, set `findings_location` to your location (`eu`, `us` or `me-central2`): findings are then served only by that location's regional endpoint, and the connector reads them there.
 - **Who runs Terraform** needs, besides the permissions to create the resources below: to set IAM policy where the connector reads (organisation, folders or projects: for example Organization Administrator or Security Admin there), to act as the connector's service account when creating the scheduler job (Service Account User; the project Owner has it), and to read the connector's Firestore database (`roles/datastore.viewer` on the host project; Owner and Editor have it), because Terraform reads the install step's record from it.
@@ -78,6 +78,8 @@ The enrollment token lives 15 minutes unless your organisation set a longer life
 | `organization_id` | string | `null` | The numeric organisation id. Without `folder_ids` and `project_ids`, the connector reads the whole organisation. ComplyTrain knows the install by this id; without it, by `project_id`. |
 | `folder_ids` | list(string) | `[]` | Numeric folder ids. The connector reads the projects under them. |
 | `project_ids` | list(string) | `[]` | Project IDs (not numbers) the connector reads. With `folder_ids`, it reads both. |
+| `scc_activation` | string | `null` | `organization` or `project`: how Security Command Center is activated where the connector reads. Required when only `project_ids` is given. With `organization_id` or `folder_ids` the activation is organization-level, so leave it out (or set `organization`); `project` is refused there. |
+| `parent_has_standard_legacy` | bool | `false` | With `scc_activation = "project"` only: whether the projects' parent organisation has the Standard-legacy tier. |
 | `project_id` | string | required | The host project, where the module creates everything and enables the APIs it needs. |
 | `region` | string | required | The region of the job, service, scheduler job and secret, e.g. `europe-west3`. |
 | `image` | string | this release's image | The connector image; see [The image](#the-image). |
@@ -146,9 +148,24 @@ and reports every listed resource as one result:
 | An inactive finding, or a finding of the same category from another source | Not counted. |
 | No resource of the detector's types in that scope | **Not assessed**: nothing to examine. |
 | The detector is disabled, not in your tier, or Security Health Analytics is off | **Not assessed, never passed.** The report says why. Findings and resources are not read. |
+| The detector is not offered by your activation (see below) | **Not assessed, never passed**, without reading anything, and the report says what to declare if your activation does offer it. |
 | Security Command Center not activated, or the connector may not read it or search the inventory there | **Not assessed**, with Google's reason. |
 
 A finding names its resource the way Security Command Center does (often with the project's number, and some resources by their numeric id), and Cloud Asset Inventory with the project's ID and the resource's name. The connector matches the two on the project's number and on the resource's id, both of which the inventory returns.
+
+### Which activation offers a detector
+
+Google's findings reference says of 6 detectors (`AUDIT_LOGGING_DISABLED`, `KMS_ROLE_SEPARATION`, `MFA_NOT_ENFORCED`, `PUBLIC_LOG_BUCKET`, `REDIS_ROLE_USED_ON_ORG`, `SERVICE_ACCOUNT_ROLE_SEPARATION`) that they are not available for project-level activations, and of 24 others that a project-level activation of the Premium tier has them only if the parent organisation has the **Standard-legacy** tier. The catalogue records this for every control (`availability`). A detector your activation does not offer writes no finding, so all your resources would pass; the connector reports such a control as **not assessed** instead.
+
+No Google Cloud API says how Security Command Center was activated or which tier the parent organisation has, so the module takes it from the install:
+
+| The install | The connector assumes |
+|---|---|
+| names `organization_id` or `folder_ids` | an organization-level activation: every detector your tier has is read. A project-level activation has no organisation or folder scope. |
+| lists only `project_ids`, `scc_activation = "organization"` | the same. |
+| lists only `project_ids`, `scc_activation = "project"` | the 6 organization-only controls are not assessed; the 24 Standard-legacy controls are not assessed unless `parent_has_standard_legacy = true`. |
+
+Declare only what you have. Declaring less (a project-level activation, or no Standard-legacy tier) only leaves controls not assessed that could have been read. Declaring more lets those controls count resources as passed although their detector does not run there.
 
 **Detectors that examine only some resources of a type.** Several detectors examine only part of what their asset type holds: the Cloud SQL detectors of one database engine, primary instances only, public DNS zones only. The catalogue records how each control is counted:
 
@@ -244,7 +261,7 @@ docker build -t complytrain-gcp-connector gcp          # after the build
 
 **Tests.** The connector's real Google client libraries (through google-gax's REST transport) and a real google-auth-library client holding a preset access token talk to a local server that replays Google's documented example responses (`test/support/replay.ts`, sources and licences in `test/fixtures/SOURCES.md`); the libraries still build the requests, encode and decode them, retry and paginate. ComplyTrain is played by a local server that checks every signature (`core/test/support/complytrain-stand-in.ts`); the protocol itself is proven against the real application by ComplyTrain's contract test.
 
-**Static checks.** CI runs `hadolint` on the Dockerfile and `terraform fmt -check`, `terraform validate`, `tflint` (with the Google ruleset, `terraform/.tflint.hcl`) and `checkov` on the module and the Dockerfile, from pinned container images; none needs Google credentials. A check the code does not meet is skipped next to it, with the reason (`checkov:skip=…`). To run them locally (Docker), from `gcp`:
+**Static checks.** CI runs `hadolint` on the Dockerfile and `terraform fmt -check`, `terraform validate`, `terraform test` (plans of new installs that check the inputs' validation and what the worker job is given; they make no Google Cloud call and run without network access), `tflint` (with the Google ruleset, `terraform/.tflint.hcl`) and `checkov` on the module and the Dockerfile, from pinned container images; none needs Google credentials. A check the code does not meet is skipped next to it, with the reason (`checkov:skip=…`). To run them locally (Docker), from `gcp`:
 
 ```
 docker run --rm -i hadolint/hadolint:v2.16.1 < Dockerfile
@@ -253,6 +270,7 @@ cd terraform
 docker run --rm -v "$PWD":/w -w /w hashicorp/terraform:1.17.3 fmt -check -diff -recursive
 docker run --rm -v "$PWD":/w -w /w hashicorp/terraform:1.17.3 init -backend=false -input=false
 docker run --rm -v "$PWD":/w -w /w hashicorp/terraform:1.17.3 validate
+docker run --rm --network none -v "$PWD":/w -w /w hashicorp/terraform:1.17.3 test
 docker run --rm -v "$PWD":/data -w /data --entrypoint sh ghcr.io/terraform-linters/tflint:v0.66.0 -c 'tflint --init && tflint --format compact'
 docker run --rm -v "$PWD":/tf bridgecrew/checkov:3.4.15 -d /tf --framework terraform --compact --quiet
 ```

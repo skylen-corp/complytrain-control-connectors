@@ -43,6 +43,15 @@
  *   its narrowing and carries the caveat for what the narrowing cannot reach.
  * - Everything else is exact.
  *
+ * Which activation offers a detector (`availability`, see src/activation.ts)
+ * comes from the two sentences the page uses for it, word for word: "This
+ * finding isn't available for project-level activations." and "For
+ * project-level activations of the Security Command Center Premium tier,
+ * this finding is available only if the Standard-legacy tier is enabled in
+ * the parent organization." An entry that speaks of project-level
+ * activations in any other words stops generation, so a changed condition is
+ * never read as "any activation".
+ *
  * The control code is "GCP-" and the category (GCP-OPEN_FIREWALL), so it
  * cannot collide with another pack's or a tenant's own codes. A route is
  * narrowed by whichever of the target's folder and project it names: one
@@ -52,6 +61,7 @@
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { parseAvailability, type Availability } from '../src/activation.ts';
 import { parseAssetCounting, type AssetCounting, type Narrowing } from '../src/asset-counting.ts';
 
 const SOURCE = 'https://cloud.google.com/security-command-center/docs/concepts-vulnerabilities-findings';
@@ -321,6 +331,23 @@ function searchTypes(entry: Entry, notes: Map<string, string>): { types: string[
     return { types, widened };
 }
 
+const ORGANIZATION_ACTIVATION_ONLY = /This finding isn['’]t available for project-level activations\./g;
+const NEEDS_STANDARD_LEGACY = /For project-level activations of the Security Command Center Premium tier, this finding is available only if the Standard-legacy tier is enabled in the parent organization\./g;
+
+/** Which Security Command Center activation offers the detector, from the page's own sentences. */
+function availability(entry: Entry): Availability {
+    const organizationOnly = ORGANIZATION_ACTIVATION_ONLY.test(entry.text);
+    const needsLegacy = NEEDS_STANDARD_LEGACY.test(entry.text);
+    ORGANIZATION_ACTIVATION_ONLY.lastIndex = 0;
+    NEEDS_STANDARD_LEGACY.lastIndex = 0;
+    if (organizationOnly && needsLegacy) throw new Error(`${entry.category}: the page says both that project-level activations lack it and that they need Standard-legacy`);
+    const rest = entry.text.replace(ORGANIZATION_ACTIVATION_ONLY, '').replace(NEEDS_STANDARD_LEGACY, '');
+    if (/project-level activation|organization-level activation|Standard-legacy/i.test(rest)) {
+        throw new Error(`${entry.category}: the page speaks of activations or Standard-legacy in words the generator does not know`);
+    }
+    return organizationOnly ? 'organization_activation' : needsLegacy ? 'project_activation_needs_standard_legacy' : 'any_activation';
+}
+
 function proven(entry: Entry, evidence: Evidence, table: string): void {
     if (evidence.exclusion !== undefined && entry.exclusion !== evidence.exclusion) {
         throw new Error(`${entry.category} (${table}): the page's excluded assets are now "${entry.exclusion ?? 'none'}", not "${evidence.exclusion}"`);
@@ -375,11 +402,13 @@ if (start < 0 || end < 0) throw new Error('The Security Health Analytics section
 
 const notes = assetTypeNotes(typesPage);
 const byCategory = new Map<string, AssetCounting>();
+const offeredBy = new Map<string, Availability>();
 for (const entry of entries(findingsPage, findingsPage.slice(start, end))) {
     if (byCategory.has(entry.category)) throw new Error(`${entry.category} is listed twice`);
     const assets = counting(entry, notes);
     parseAssetCounting(assets, entry.category);
     byCategory.set(entry.category, assets);
+    offeredBy.set(entry.category, parseAvailability(availability(entry), entry.category));
 }
 if (byCategory.size < 100) throw new Error(`Only ${byCategory.size} categories found: the page's layout may have changed`);
 for (const [table, curated] of Object.entries({ NARROWINGS, EXCLUSIONS_NOT_OF_ASSETS, CAVEATS })) {
@@ -390,7 +419,7 @@ for (const [table, curated] of Object.entries({ NARROWINGS, EXCLUSIONS_NOT_OF_AS
 
 const route = (category: string) => JSON.stringify({
     controlCode: `GCP-${category}`,
-    checks: [{ engine: 'security-command-center', checkId: category, assets: byCategory.get(category) }],
+    checks: [{ engine: 'security-command-center', checkId: category, availability: offeredBy.get(category), assets: byCategory.get(category) }],
     targetKinds: ['gcp'],
     scopeDimensions: [],
     optionalDimensions: ['gcp_folder', 'gcp_project']
@@ -411,4 +440,6 @@ writeFileSync(out, [
 ].join('\n'));
 const tally = new Map<string, number>();
 for (const assets of byCategory.values()) tally.set(assets.counting, (tally.get(assets.counting) ?? 0) + 1);
-console.log(`Wrote ${sorted.length} routes to ${out}: ${[...tally].map(([k, n]) => `${n} ${k}`).join(', ')}`);
+const offers = new Map<string, number>();
+for (const offer of offeredBy.values()) offers.set(offer, (offers.get(offer) ?? 0) + 1);
+console.log(`Wrote ${sorted.length} routes to ${out}: ${[...tally].map(([k, n]) => `${n} ${k}`).join(', ')}; ${[...offers].map(([k, n]) => `${n} ${k}`).join(', ')}`);

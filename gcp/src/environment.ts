@@ -4,6 +4,7 @@
  * install fails at its first run with a message that names the setting.
  */
 
+import { parseActivation, type SccActivation } from './activation.ts';
 import type { TriggerMode } from './credentials.ts';
 import { parseInstallScope, type InstallScope } from './scope.ts';
 
@@ -50,6 +51,8 @@ export interface WorkerEnvironment {
     /** The receiver's URL ComplyTrain posts triggers to; set in webhook mode only. */
     triggerUrl: string | null;
     installScope: InstallScope;
+    /** How Security Command Center is activated where the install reads, as the module derives or the customer declares it. */
+    activation: SccActivation;
     /** The project the connector runs in. */
     hostProjectId: string;
     /** The account sent at enrollment: the organisation id, or the host project id when no organisation is given. */
@@ -93,12 +96,14 @@ export function workerEnvironment(env: Env): WorkerEnvironment {
         throw new ConfigurationError('TRIGGER_URL must be the receiver service\'s https URL in webhook mode');
     }
     let installScope: InstallScope;
+    let activation: SccActivation;
     try {
         installScope = parseInstallScope({
             organizationId: env['SCOPE_ORGANIZATION_ID'],
             folderIds: env['SCOPE_FOLDER_IDS'],
             projectIds: env['SCOPE_PROJECT_IDS']
         });
+        activation = parseActivation(installScope, { level: env['SCC_ACTIVATION'], parentHasStandardLegacy: env['PARENT_HAS_STANDARD_LEGACY'] });
     } catch (error) {
         throw new ConfigurationError((error as Error).message);
     }
@@ -109,6 +114,7 @@ export function workerEnvironment(env: Env): WorkerEnvironment {
         triggerMode,
         triggerUrl: triggerMode === 'webhook' ? triggerUrl : null,
         installScope,
+        activation,
         hostProjectId,
         accountId: installScope.organizationId ?? hostProjectId,
         secretName: matching(env, 'SECRET_NAME', SECRET_NAME, 'a secret name, projects/<project>/secrets/<id>'),

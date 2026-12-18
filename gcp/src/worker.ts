@@ -127,6 +127,8 @@ export async function runWorker(action: WorkerAction, context: RunContext, deps:
         const engine = new SecurityCommandCenterEngine({
             clients: deps.clients,
             counting: deps.catalogue.counting,
+            availability: deps.catalogue.availability,
+            activation: deps.env.activation,
             installScope: deps.env.installScope,
             location: deps.env.findingsLocation,
             logger: log

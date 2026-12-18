@@ -15,6 +15,8 @@ const JOB_ENV = {
     SCOPE_ORGANIZATION_ID: '595779152576',
     SCOPE_FOLDER_IDS: '',
     SCOPE_PROJECT_IDS: '',
+    SCC_ACTIVATION: 'organization',
+    PARENT_HAS_STANDARD_LEGACY: 'false',
     HOST_PROJECT_ID: HOST_PROJECT,
     SECRET_NAME,
     FIRESTORE_DATABASE: DATABASE,
@@ -34,6 +36,7 @@ describe('configuration', () => {
         assert.equal(env.triggerMode, 'poll');
         assert.equal(env.triggerUrl, null);
         assert.deepEqual(env.installScope, { organizationId: '595779152576', folderIds: [], projectIds: [] });
+        assert.deepEqual(env.activation, { level: 'organization', parentHasStandardLegacy: false });
         assert.equal(env.accountId, '595779152576');
         assert.equal(env.taskTimeoutSeconds, 900);
     });
@@ -44,6 +47,25 @@ describe('configuration', () => {
 
         // Assert
         assert.equal(env.accountId, HOST_PROJECT);
+    });
+
+    it('reads a project-level activation of listed projects, and whether their organisation has Standard-legacy', () => {
+        // Act
+        const env = workerEnvironment({ ...JOB_ENV, SCOPE_ORGANIZATION_ID: '', SCOPE_PROJECT_IDS: 'acme-prod', SCC_ACTIVATION: 'project', PARENT_HAS_STANDARD_LEGACY: 'true' });
+
+        // Assert
+        assert.deepEqual(env.activation, { level: 'project', parentHasStandardLegacy: true });
+    });
+
+    it('refuses an activation the install\'s scope contradicts', () => {
+        // Act / Assert
+        assert.throws(() => workerEnvironment({ ...JOB_ENV, SCC_ACTIVATION: 'project' }),
+            /scc_activation is project, but the install names an organisation or folders, which only an organization-level activation covers/);
+        assert.throws(() => workerEnvironment({ ...JOB_ENV, SCOPE_ORGANIZATION_ID: '', SCOPE_FOLDER_IDS: '111', SCC_ACTIVATION: 'project' }), /scc_activation is project/);
+        assert.throws(() => workerEnvironment({ ...JOB_ENV, PARENT_HAS_STANDARD_LEGACY: 'true' }),
+            /parent_has_standard_legacy applies only to a project-level activation/);
+        assert.throws(() => workerEnvironment({ ...JOB_ENV, SCC_ACTIVATION: '' }), /scc_activation must be organization or project, got ""/);
+        assert.throws(() => workerEnvironment({ ...JOB_ENV, PARENT_HAS_STANDARD_LEGACY: 'yes' }), /parent_has_standard_legacy must be true or false, got "yes"/);
     });
 
     it('keeps the receiver\'s URL in webhook mode, and needs it there', () => {
