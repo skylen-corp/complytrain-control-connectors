@@ -3,7 +3,12 @@ import { after, before, beforeEach, describe, it } from 'node:test';
 import { startComplyTrainStandIn, type ComplyTrainStandIn } from '../../core/test/support/complytrain-stand-in.ts';
 import { runWorker } from '../src/worker.ts';
 import { GoogleReplay } from './support/replay.ts';
-import { DATABASE, ORGANIZATION, WORKER_JOB, finding, findingResult, findingsPage, firestore, jobStarted, secretValue, shaService } from './support/setup.ts';
+import {
+    DATABASE, ORGANIZATION, WORKER_JOB, asset, assetsPage, finding, findingResult, findingsPage, firestore, jobStarted, secretValue, shaService
+} from './support/setup.ts';
+
+const PROJECT = '//cloudresourcemanager.googleapis.com/projects/1032183397765';
+const projectAsset = asset(PROJECT, 'cloudresourcemanager.googleapis.com/Project', { project: '1032183397765' });
 import { PRODUCER, SIGNING_SECRET, enrolled, occurrence, recheck, runContext, workerDeps } from './support/worker-setup.ts';
 
 let replay: GoogleReplay;
@@ -46,8 +51,9 @@ describe('worker: poll mode', () => {
                 .reply('GetDocument', firestore.missing(), firestore.lease(context.holder, new Date(context.endsAt)))
                 .reply('Commit', firestore.committed(), firestore.committed())
                 .reply('AccessSecretVersion', secretValue(enrolled()))
-                .reply('ListFindings', findingsPage([findingResult(finding('scc-finding-sha-api-key-apis-unrestricted.json'))]), findingsPage([]))
-                .reply('GetSecurityCenterService', shaService());
+                .reply('GetSecurityCenterService', shaService({ API_KEY_APIS_UNRESTRICTED: 'ENABLED' }), shaService())
+                .reply('ListFindings', findingsPage([findingResult(finding('scc-finding-sha-api-key-apis-unrestricted.json'), undefined, '1032183397765')]), findingsPage([]))
+                .reply('SearchAllResources', assetsPage([projectAsset]), assetsPage([projectAsset]));
             const deps = workerDeps(replay, standIn.url);
 
             // Act
@@ -62,7 +68,7 @@ describe('worker: poll mode', () => {
                 examined: 1,
                 passed: 0,
                 findings: [{
-                    resource: '//cloudresourcemanager.googleapis.com/projects/1032183397765',
+                    resource: PROJECT,
                     check: 'API_KEY_APIS_UNRESTRICTED',
                     detail: finding('scc-finding-sha-api-key-apis-unrestricted.json')['description']
                 }],
@@ -76,6 +82,10 @@ describe('worker: poll mode', () => {
             assert.deepEqual(replay.calls('ListFindings').map(r => r.path), [
                 `/v2/organizations/${ORGANIZATION}/sources/-/locations/global/findings`,
                 '/v2/projects/eventapps-27705/sources/-/locations/global/findings'
+            ]);
+            assert.deepEqual(replay.calls('SearchAllResources').map(r => r.path), [
+                `/v1/organizations/${ORGANIZATION}:searchAllResources`,
+                '/v1/projects/eventapps-27705:searchAllResources'
             ]);
 
             // The run took the lease (the document must not exist) and let it go (unchanged since read).
@@ -102,7 +112,9 @@ describe('worker: poll mode', () => {
                 .reply('GetDocument', firestore.missing(), firestore.lease(context.holder, new Date(context.endsAt)))
                 .reply('Commit', firestore.committed(), firestore.committed())
                 .reply('AccessSecretVersion', secretValue(enrolled()))
-                .reply('ListFindings', findingsPage([findingResult(finding('scc-finding-sha-api-key-apis-unrestricted.json'))]));
+                .reply('GetSecurityCenterService', shaService({ API_KEY_APIS_UNRESTRICTED: 'ENABLED' }))
+                .reply('ListFindings', findingsPage([findingResult(finding('scc-finding-sha-api-key-apis-unrestricted.json'), undefined, '1032183397765')]))
+                .reply('SearchAllResources', assetsPage([projectAsset]));
 
             // Act
             const result = await runWorker('tick', context, workerDeps(replay, standIn.url));

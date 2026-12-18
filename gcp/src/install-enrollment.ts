@@ -16,7 +16,8 @@
  * The roles the same apply granted take a few minutes to apply everywhere, so
  * the step waits for them before it spends the token: until the service
  * account can use the state database, read and add versions of its secret,
- * and read Security Command Center in every root it was installed to read.
+ * read Security Command Center and search Cloud Asset Inventory in every
+ * root it was installed to read.
  */
 
 import { ComplyTrainUnreachableError } from '@complytrain/control-connector-core';
@@ -45,6 +46,8 @@ const DEFAULT_PERMISSION_RETRY_MS = 10_000;
 const RESERVE_MS = 30_000;
 const SECRET_PERMISSIONS = ['secretmanager.versions.access', 'secretmanager.versions.add'];
 const SHA_SERVICE = 'security-health-analytics';
+/** Any searchable type will do to prove the search is allowed; every root holds projects or is one. */
+const PROBE_ASSET_TYPE = 'cloudresourcemanager.googleapis.com/Project';
 
 function sleep(ms: number): Promise<void> {
     return new Promise(resolve => setTimeout(resolve, ms));
@@ -107,7 +110,10 @@ async function enrollAtInstall(context: RunContext, deps: WorkerDeps, retryMs: n
 
     try {
         await secretUsable(deps, giveUpAt, retryMs);
-        for (const root of installRoots(deps.env.installScope)) await securityCommandCenterReadable(deps, root, giveUpAt, retryMs);
+        for (const root of installRoots(deps.env.installScope)) {
+            await securityCommandCenterReadable(deps, root, giveUpAt, retryMs);
+            await cloudAssetSearchable(deps, root, giveUpAt, retryMs);
+        }
 
         const enrollment = await ensureEnrolled(enrollmentContext(deps, store));
         if (enrollment.status !== 'enrolled') return { status: 'failed', reason: enrollment.message };
@@ -167,6 +173,19 @@ async function securityCommandCenterReadable(deps: WorkerDeps, root: string, giv
         await untilPermitted(() => deps.clients.management(`${root}/locations/global/securityCenterServices/${SHA_SERVICE}`), giveUpAt, retryMs);
     } catch (error) {
         throw readinessError(error, where, 'the Security Health Analytics settings', 'roles/securitycentermanagement.viewer');
+    }
+}
+
+/** Cloud Asset Inventory lists what each detector examines: the search must be allowed in every root too. */
+async function cloudAssetSearchable(deps: WorkerDeps, root: string, giveUpAt: number, retryMs: number): Promise<void> {
+    try {
+        await untilPermitted(() => deps.clients.cloudAsset(`${root}:searchAllResources`, { assetTypes: PROBE_ASSET_TYPE, pageSize: '1', readMask: 'name' }), giveUpAt, retryMs);
+    } catch (error) {
+        if (!permissionDenied(error)) throw error;
+        const detail = error instanceof GoogleRestError ? error.message : describeGoogleError(error);
+        throw new Error(`The connector's service account may not search the Cloud Asset Inventory of ${describeParent(root)} (${detail}). `
+            + 'The Terraform module grants it roles/cloudasset.viewer there and enables the Cloud Asset API in its host project; '
+            + 'if both exist, they were not in effect after six minutes: run terraform apply again.');
     }
 }
 

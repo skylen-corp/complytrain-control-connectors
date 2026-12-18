@@ -25,6 +25,8 @@ export interface ReplayedRequest {
     /** The decoded path, e.g. `/v2/organizations/123/sources/-/locations/global/findings`. */
     path: string;
     query: Record<string, string>;
+    /** Every value of each query parameter, for the repeated ones (`assetTypes`). */
+    queryLists: Record<string, string[]>;
     headers: Record<string, string>;
     body: string;
     /** The body parsed as JSON, or null when it is not JSON. */
@@ -41,6 +43,7 @@ export interface Reply {
 const OPERATIONS: Array<[string, RegExp, string]> = [
     ['GET', /^\/v2\/(organizations|folders|projects)\/[^/]+\/sources\/[^/]+\/locations\/[^/]+\/findings$/, 'ListFindings'],
     ['GET', /^\/v1\/(organizations|folders|projects)\/[^/]+\/locations\/global\/securityCenterServices\/[^/]+$/, 'GetSecurityCenterService'],
+    ['GET', /^\/v1\/(organizations|folders|projects)\/[^/:]+:searchAllResources$/, 'SearchAllResources'],
     ['GET', /^\/v1\/projects\/[^/]+\/secrets\/[^/]+\/versions\/[^/]+:access$/, 'AccessSecretVersion'],
     ['POST', /^\/v1\/projects\/[^/]+\/secrets\/[^/]+:addVersion$/, 'AddSecretVersion'],
     ['POST', /^\/v1\/projects\/[^/]+\/secrets\/[^/]+:testIamPermissions$/, 'TestIamPermissions'],
@@ -92,7 +95,9 @@ export class GoogleReplay {
                 json = null;
             }
             const headers = Object.fromEntries(Object.entries(req.headers).map(([k, v]) => [k, Array.isArray(v) ? v.join(', ') : v ?? '']));
-            this.requests.push({ operation: operation ?? 'unknown', method: req.method ?? '', path, query: Object.fromEntries(url.searchParams), headers, body, json });
+            const queryLists: Record<string, string[]> = {};
+            for (const [key, value] of url.searchParams) queryLists[key] = [...(queryLists[key] ?? []), value];
+            this.requests.push({ operation: operation ?? 'unknown', method: req.method ?? '', path, query: Object.fromEntries(url.searchParams), queryLists, headers, body, json });
 
             const reply = operation ? this.queues.get(operation)?.shift() : undefined;
             if (!reply) {

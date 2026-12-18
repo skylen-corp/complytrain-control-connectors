@@ -6,9 +6,9 @@
  * the same exponential back-off with full jitter the core uses for
  * ComplyTrain, on the status codes Google documents as worth another attempt
  * (UNAVAILABLE, RESOURCE_EXHAUSTED, DEADLINE_EXCEEDED, and ABORTED, which
- * Firestore answers under contention). The one API called
- * over plain REST (Security Center Management) retries here with the core's
- * own delay function, which also honours Retry-After.
+ * Firestore answers under contention). The APIs called over plain REST
+ * (Security Center Management, Cloud Asset Inventory) retry here with the
+ * core's own delay function, which also honours Retry-After.
  */
 
 import { DEFAULT_RETRY_POLICY, parseRetryAfterMs, retryDelayMs, type RetryPolicy } from '@complytrain/control-connector-core';

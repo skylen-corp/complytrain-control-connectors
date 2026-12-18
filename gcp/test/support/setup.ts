@@ -49,19 +49,56 @@ export function finding(name: string, overrides: Record<string, unknown> = {}): 
 
 /**
  * One ListFindings result: the documented result (its `resource` with
- * `gcpMetadata`) carrying this finding, and these folders when given.
+ * `gcpMetadata`) carrying this finding, and these folders and project number when given.
  */
-export function findingResult(findingJson: Record<string, unknown>, folders?: string[]): Record<string, unknown> {
+export function findingResult(findingJson: Record<string, unknown>, folders?: string[], projectNumber?: string): Record<string, unknown> {
     const documented = fixture('google-docs/scc-list-findings-result-threat.json') as { resource: Record<string, unknown> & { gcpMetadata: Record<string, unknown> } };
     const resource = {
         ...documented.resource,
         name: findingJson['resourceName'],
         gcpMetadata: {
             ...documented.resource.gcpMetadata,
+            ...(projectNumber ? { project: `//cloudresourcemanager.googleapis.com/projects/${projectNumber}` } : {}),
             ...(folders ? { folders: folders.map(id => ({ resourceFolder: `//cloudresourcemanager.googleapis.com/folders/${id}`, resourceFolderDisplayName: `Folder ${id}` })) } : {})
         }
     };
     return { finding: findingJson, resource };
+}
+
+export interface AssetFields {
+    /** The project's number; `project` is `projects/NUMBER`. */
+    project?: string;
+    /** Folder numbers; `folders` holds `folders/NUMBER` for each. */
+    folders?: string[];
+    /** The resource as its service's API represents it, as one `versionedResources` entry. */
+    resource?: Record<string, unknown>;
+    version?: string;
+}
+
+/**
+ * One searchAllResources result: the documented example's first result,
+ * given the fields the ResourceSearchResult reference defines.
+ */
+export function asset(name: string, assetType: string, fields: AssetFields = {}): Record<string, unknown> {
+    const documented = (fixture('google-docs/cloudasset-search-all-resources.json') as { results: Array<Record<string, unknown>> }).results[0];
+    return {
+        ...documented,
+        name,
+        assetType,
+        ...(fields.project ? { project: `projects/${fields.project}` } : {}),
+        ...(fields.folders ? { folders: fields.folders.map(id => `folders/${id}`) } : {}),
+        ...(fields.resource ? { versionedResources: [{ version: fields.version ?? 'v1', resource: fields.resource }] } : {})
+    };
+}
+
+/** A searchAllResources answer, shaped as the reference's SearchAllResourcesResponse. */
+export function assetsPage(results: unknown[], nextPageToken?: string): Reply {
+    return { status: 200, body: { results, ...(nextPageToken ? { nextPageToken } : {}) } };
+}
+
+/** The documented Cloud SQL instance (a PostgreSQL one), with these fields changed. */
+export function sqlInstance(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+    return { ...(fixture('google-docs/sqladmin-instance-postgres.json') as Record<string, unknown>), ...overrides };
 }
 
 /** A ListFindings answer, shaped as the API reference's ListFindingsResponse. */

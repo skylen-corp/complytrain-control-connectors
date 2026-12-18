@@ -6,7 +6,7 @@ import { runInstallStep } from '../src/install-enrollment.ts';
 import { parseInstallScope } from '../src/scope.ts';
 import { GoogleReplay, googleError } from './support/replay.ts';
 import {
-    DATABASE, ORGANIZATION, SECRET_NAME, WORKER_JOB, findingsPage, firestore, heldPermissions, jobStarted, permissionDenied,
+    DATABASE, ORGANIZATION, SECRET_NAME, WORKER_JOB, assetsPage, findingsPage, firestore, heldPermissions, jobStarted, permissionDenied,
     secretValue, secretVersionAdded, shaService
 } from './support/setup.ts';
 import { ENROLLMENT_TOKEN, INSTALL_KEY, PRODUCER, SIGNING_SECRET, enrolled, runContext, workerDeps } from './support/worker-setup.ts';
@@ -47,14 +47,15 @@ function recorded(): Record<string, string> {
     return Object.fromEntries(Object.entries(update?.fields ?? {}).map(([k, v]) => [k, v.stringValue]));
 }
 
-/** The replies of a step that gets as far as enrolling: lease, secret permissions, the organisation readable. */
+/** The replies of a step that gets as far as enrolling: lease, secret permissions, the organisation readable and searchable. */
 function readyToEnroll(context: { holder: string; endsAt: number }) {
     return replay
         .reply('GetDocument', firestore.missing(), firestore.lease(context.holder, new Date(context.endsAt)))
         .reply('Commit', firestore.committed(), firestore.committed(), firestore.committed())
         .reply('TestIamPermissions', heldPermissions(BOTH))
         .reply('ListFindings', findingsPage([]))
-        .reply('GetSecurityCenterService', shaService());
+        .reply('GetSecurityCenterService', shaService())
+        .reply('SearchAllResources', assetsPage([]));
 }
 
 describe('the install\'s enrollment step', () => {
@@ -87,6 +88,10 @@ describe('the install\'s enrollment step', () => {
             assert.equal(probe?.path, `/v2/organizations/${ORGANIZATION}/sources/-/locations/global/findings`);
             assert.equal(probe?.query['pageSize'], '1');
             assert.equal(replay.calls('GetSecurityCenterService')[0]?.path, `/v1/organizations/${ORGANIZATION}/locations/global/securityCenterServices/security-health-analytics`);
+            const search = replay.calls('SearchAllResources')[0];
+            assert.equal(search?.path, `/v1/organizations/${ORGANIZATION}:searchAllResources`);
+            assert.deepEqual(search?.queryLists['assetTypes'], ['cloudresourcemanager.googleapis.com/Project']);
+            assert.equal(search?.query['pageSize'], '1');
             assert.deepEqual(replay.unused(), {});
         });
     });
@@ -122,6 +127,7 @@ describe('the install\'s enrollment step', () => {
                 .reply('TestIamPermissions', heldPermissions([]), heldPermissions(['secretmanager.versions.access']), heldPermissions(BOTH))
                 .reply('ListFindings', permissionDenied(), findingsPage([]))
                 .reply('GetSecurityCenterService', permissionDenied(), shaService())
+                .reply('SearchAllResources', permissionDenied(), assetsPage([]))
                 .reply('AccessSecretVersion', secretValue(tokenOnly), secretValue(tokenOnly))
                 .reply('AddSecretVersion', secretVersionAdded());
 
@@ -131,6 +137,7 @@ describe('the install\'s enrollment step', () => {
             // Assert
             assert.equal(record.status, 'enrolled');
             assert.equal(replay.calls('TestIamPermissions').length, 3);
+            assert.equal(replay.calls('SearchAllResources').length, 2);
             assert.deepEqual(replay.unused(), {});
         });
     });
@@ -150,6 +157,30 @@ describe('the install\'s enrollment step', () => {
 
             // Assert
             assert.match(record.reason ?? '', /^The connector's service account may not read Security Command Center findings in organization 595779152576 \(PERMISSION_DENIED: The caller does not have permission\)\. The Terraform module grants it roles\/securitycenter\.findingsViewer there/);
+            assert.equal(standIn.enrollments.length, 0);
+            assert.deepEqual(replay.unused(), {});
+        });
+    });
+
+    it('fails with the missing role when the asset search is not permitted in time, and keeps the token', async () => {
+        await withStandIn(async standIn => {
+            // Arrange: no time to wait.
+            const context = runContext(30_000);
+            replay
+                .reply('GetDocument', firestore.missing(), firestore.lease(context.holder, new Date(context.endsAt)))
+                .reply('Commit', firestore.committed(), firestore.committed(), firestore.committed())
+                .reply('TestIamPermissions', heldPermissions(BOTH))
+                .reply('ListFindings', findingsPage([]))
+                .reply('GetSecurityCenterService', shaService())
+                .reply('SearchAllResources', permissionDenied('Cloud Asset API has not been used in project acme-security before or it is disabled.'));
+
+            // Act
+            const record = await runInstallStep(context, workerDeps(replay, standIn.url), FAST);
+
+            // Assert
+            assert.equal(record.reason, 'The connector\'s service account may not search the Cloud Asset Inventory of organization 595779152576 '
+                + '(PERMISSION_DENIED: Cloud Asset API has not been used in project acme-security before or it is disabled.). The Terraform module grants it '
+                + 'roles/cloudasset.viewer there and enables the Cloud Asset API in its host project; if both exist, they were not in effect after six minutes: run terraform apply again.');
             assert.equal(standIn.enrollments.length, 0);
             assert.deepEqual(replay.unused(), {});
         });
@@ -184,7 +215,7 @@ describe('the install\'s enrollment step', () => {
                 .reply('TestIamPermissions', heldPermissions(BOTH))
                 .reply('ListFindings', findingsPage([]), googleError(400, 'FAILED_PRECONDITION', 'Security Command Center is not activated for this project.'));
             const deps = workerDeps(replay, standIn.url, { installScope: parseInstallScope({ folderIds: '111', projectIds: 'acme-prod' }) });
-            replay.reply('GetSecurityCenterService', shaService());
+            replay.reply('GetSecurityCenterService', shaService()).reply('SearchAllResources', assetsPage([]));
 
             // Act
             const record = await runInstallStep(context, deps, FAST);
@@ -253,6 +284,7 @@ describe('the install\'s enrollment step', () => {
                 .reply('TestIamPermissions', heldPermissions(BOTH))
                 .reply('ListFindings', findingsPage([]))
                 .reply('GetSecurityCenterService', shaService())
+                .reply('SearchAllResources', assetsPage([]))
                 .reply('AccessSecretVersion', secretValue(enrolled()))
                 .reply('RunJob', jobStarted());
 
@@ -277,6 +309,7 @@ describe('the install\'s enrollment step', () => {
                 .reply('TestIamPermissions', heldPermissions(BOTH))
                 .reply('ListFindings', findingsPage([]))
                 .reply('GetSecurityCenterService', shaService())
+                .reply('SearchAllResources', assetsPage([]))
                 .reply('AccessSecretVersion', secretValue(enrolled()));
             const deps = workerDeps(replay, standIn.url);
 

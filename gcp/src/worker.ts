@@ -19,8 +19,9 @@
 
 import {
     ComplyTrainClient, runWork,
-    type ItemOutcome, type Logger, type RoutingCatalogue
+    type ItemOutcome, type Logger
 } from '@complytrain/control-connector-core';
+import type { ShippedCatalogue } from './catalogue.ts';
 import { APPLY_NEW_TOKEN_AND_MODE, CredentialStore, ensureEnrolled, producerCredentials, type EnrollmentContext } from './credentials.ts';
 import type { WorkerEnvironment } from './environment.ts';
 import type { GoogleClients } from './google-clients.ts';
@@ -40,7 +41,7 @@ export interface WorkerDeps {
     env: WorkerEnvironment;
     clients: GoogleClients;
     complyTrain: ComplyTrainClient;
-    catalogue: RoutingCatalogue;
+    catalogue: ShippedCatalogue;
     connectorVersion: string;
     logger: Logger;
 }
@@ -125,6 +126,7 @@ export async function runWorker(action: WorkerAction, context: RunContext, deps:
 
         const engine = new SecurityCommandCenterEngine({
             clients: deps.clients,
+            counting: deps.catalogue.counting,
             installScope: deps.env.installScope,
             location: deps.env.findingsLocation,
             logger: log

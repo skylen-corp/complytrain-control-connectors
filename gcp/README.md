@@ -1,6 +1,6 @@
 # ComplyTrain control connector for Google Cloud
 
-The connector reads your **Security Command Center** findings from **Security Health Analytics** and reports them, signed, to your ComplyTrain organisation as evidence for your controls. It runs in one of your Google Cloud projects as a Cloud Run job (and, in webhook mode, a small Cloud Run service), installed with the Terraform module in [`terraform/`](terraform/). It runs as a service account the module creates. ComplyTrain never receives Google credentials and never calls Google Cloud.
+The connector reads your **Security Command Center** findings from **Security Health Analytics**, counts the resources each detector examines with **Cloud Asset Inventory**, and reports the results, signed, to your ComplyTrain organisation as evidence for your controls. It runs in one of your Google Cloud projects as a Cloud Run job (and, in webhook mode, a small Cloud Run service), installed with the Terraform module in [`terraform/`](terraform/). It runs as a service account the module creates. ComplyTrain never receives Google credentials and never calls Google Cloud.
 
 - [Before you install](#before-you-install)
 - [Install](#install)
@@ -19,7 +19,7 @@ The connector reads your **Security Command Center** findings from **Security He
 
 ## Before you install
 
-- **Security Command Center must be activated**, with **Security Health Analytics** enabled, for the organisation, folders or projects the connector reads. Any tier works (Standard, Premium, Enterprise); which detectors exist depends on the tier, and the connector reports a control whose detector your tier lacks as *not assessed*, with that reason. The install checks that it can read findings in every place it was installed to read, and fails with the reason if it cannot.
+- **Security Command Center must be activated**, with **Security Health Analytics** enabled, for the organisation, folders or projects the connector reads. Any tier works (Standard, Premium, Enterprise); which detectors exist depends on the tier, and the connector reports a control whose detector your tier lacks as *not assessed*, with that reason. The install checks that it can read findings and search Cloud Asset Inventory in every place it was installed to read, and fails with the reason if it cannot.
 - **Choose a host project** for the connector's own resources (`project_id`): a security or tooling project is typical. The connector reads findings in other projects through the roles the module grants at the organisation, folders or projects you name; it needs nothing else in them.
 - **Data residency.** If you activated Security Command Center with data residency, set `findings_location` to your location (`eu`, `us` or `me-central2`): findings are then served only by that location's regional endpoint, and the connector reads them there.
 - **Who runs Terraform** needs, besides the permissions to create the resources below: to set IAM policy where the connector reads (organisation, folders or projects: for example Organization Administrator or Security Admin there), to act as the connector's service account when creating the scheduler job (Service Account User; the project Owner has it), and to read the connector's Firestore database (`roles/datastore.viewer` on the host project; Owner and Editor have it), because Terraform reads the install step's record from it.
@@ -96,7 +96,7 @@ The enrollment token lives 15 minutes unless your organisation set a longer life
 
 ## Enrollment
 
-The apply **enrolls** the connector: the worker job runs once (`worker enroll`, started by the job's `run_execution_token`), presents the token to ComplyTrain, receives its signing secret and adds it to the module's Secret Manager secret as a new version. The token is then spent. Before it presents the token, the step waits until the roles the apply granted are in effect (up to six minutes) and checks that it can read Security Command Center findings and Security Health Analytics' settings everywhere it was installed to read.
+The apply **enrolls** the connector: the worker job runs once (`worker enroll`, started by the job's `run_execution_token`), presents the token to ComplyTrain, receives its signing secret and adds it to the module's Secret Manager secret as a new version. The token is then spent. Before it presents the token, the step waits until the roles the apply granted are in effect (up to six minutes) and checks that it can read Security Command Center findings and Security Health Analytics' settings, and search Cloud Asset Inventory, everywhere it was installed to read.
 
 A Cloud Run execution cannot answer Terraform, so the step records its outcome in the connector's Firestore database, and the module reads that record back. If ComplyTrain refuses the token (used, expired or revoked), cannot be reached, or Security Command Center cannot be read, `terraform apply` fails with the reason in the error. Terraform rolls nothing back: the resources created so far stay, and the scheduler job is not created until the connector is enrolled. Fix the cause (for a refused or expired token, issue a new one in ComplyTrain and set `enrollment_token` to it) and run `terraform apply` again; after a failed step, every apply runs the step again until it succeeds. After it succeeded, an apply runs it only for a new token, `api_url`, `producer_code` or `trigger_mode`.
 
@@ -129,21 +129,48 @@ Each ComplyTrain control of the "Google Cloud security controls" pack (`gcp-secu
 
 A folder or project outside the install's roots is read only if the roles the module granted reach it (it lies under a folder or organisation the install reads); where they do not, Google refuses and the control is **not assessed**, with that reason.
 
-Security Health Analytics writes a finding only for a resource that **fails** its check, and sets the finding inactive once the resource is fixed or deleted, or the detector is turned off. It never lists the resources that pass. So, for a control due in ComplyTrain, the connector reads that detector's **active** findings in that scope and reports:
+Security Health Analytics writes a finding only for a resource that **fails** its check, and sets the finding inactive once the resource is fixed or deleted, or the detector is turned off. It never lists the resources that pass. So the connector counts the resources from **Cloud Asset Inventory**: for a control due in ComplyTrain, it
 
-| Security Command Center says | The connector reports |
+1. asks Security Center Management for the detector's *effective* state there, which accounts for inheritance and for the tier active there;
+2. reads that detector's **active** findings in that scope;
+3. lists the resources of the asset types Google documents for that detector (the "Supported assets" of its entry in the findings reference, recorded per control in the catalogue) in that scope, with Cloud Asset Inventory's `searchAllResources`, every page;
+
+and reports every listed resource as one result:
+
+| Security Command Center and Cloud Asset Inventory say | The connector reports |
 |---|---|
-| An active finding | That resource failed, with the finding's description as the reason. |
-| An active, muted finding | Still failed, noting that the finding is muted. Muting hides a finding, it does not fix the resource; record a tolerated failure as an exception in ComplyTrain, where it is evidence. |
-| An inactive finding | Not counted: the resource was fixed or deleted, or the detector turned off. |
-| A finding of the same category from another source | Not counted. |
-| **No active finding**, and Security Health Analytics and the detector are both in effect there | **Passed**, as one examined resource: the organisation, folder or project itself (`//cloudresourcemanager.googleapis.com/projects/acme-prod`). The connector asks Security Center Management for the detector's *effective* state, which accounts for inheritance and for the tier active there. |
-| **No active finding**, and the detector is disabled, not in your tier, or Security Health Analytics is off | **Not assessed, never passed.** The report says why. |
-| Security Command Center not activated, or the connector may not read it there | **Not assessed**, with Google's reason. |
+| A listed resource with an active finding | That resource failed, with the finding's description as the reason. |
+| A listed resource with an active, muted finding | Still failed, noting that the finding is muted. Muting hides a finding, it does not fix the resource; record a tolerated failure as an exception in ComplyTrain, where it is evidence. |
+| A listed resource with no active finding | **Passed.** |
+| An active finding on a resource Cloud Asset Inventory did not list (indexing lag, or a resource of a type the reference does not name) | Still **failed**, as one more examined resource, and the reason says the inventory did not list it. A failure is never dropped. |
+| An inactive finding, or a finding of the same category from another source | Not counted. |
+| No resource of the detector's types in that scope | **Not assessed**: nothing to examine. |
+| The detector is disabled, not in your tier, or Security Health Analytics is off | **Not assessed, never passed.** The report says why. Findings and resources are not read. |
+| Security Command Center not activated, or the connector may not read it or search the inventory there | **Not assessed**, with Google's reason. |
 
-**When the result was detected.** A report says when Security Command Center last detected its oldest failure (the finding's `eventTime`), so it never looks fresher than its stalest part. A pass has no such time: Security Health Analytics records no time for a resource that passes.
+A finding names its resource the way Security Command Center does (often with the project's number, and some resources by their numeric id), and Cloud Asset Inventory with the project's ID and the resource's name. The connector matches the two on the project's number and on the resource's id, both of which the inventory returns.
 
-**What a pass means.** Because passing resources are never listed, a pass says "no resource in this scope fails this detector, and the detector is running here", not "these N resources were checked and passed". The examined count of a pass is 1 per organisation, folder or project read; the examined count of a failure is the number of failing resources. For a target naming both a folder and a project, the connector checks that the project's failures lie under the folder (each finding names its resource's folders). With no failures, there is nothing to check that against, and the project's pass is reported.
+**Detectors that examine only some resources of a type.** Several detectors examine only part of what their asset type holds: the Cloud SQL detectors of one database engine, primary instances only, public DNS zones only. The catalogue records how each control is counted:
+
+| Counting | Controls | What it means |
+|---|---|---|
+| `exact` | 99 | Every resource of the documented types is one the detector examines. |
+| `narrowed` | 34 | The connector counts only the resources the detector examines, by documented fields of the resource as its own API represents it, which Cloud Asset Inventory returns (`versionedResources`): the database engine (`databaseVersion`) for 26 Cloud SQL detectors, and for 8 others the instance type, public IP addresses, DNS zone visibility, key purpose and state, AlloyDB cluster type, or the documented security mark on disks (a search query). |
+| `not_narrowable` | 28 | Google documents exclusions or conditions that no field the inventory returns can tell apart (for example GKE-created firewall rules, or buckets that are a log sink's destination). Those resources are counted, and pass. |
+
+Where a count includes resources the detector does not examine, the catalogue records which (its caveat), and every report of that control that examined something says so in its conclusion, "How this control is counted: …", whether or not anything failed. All 28 not narrowable controls carry one, and so does one narrowed control (`DISK_CSEK_DISABLED`, below).
+
+A resource the inventory lists without its representation is counted without narrowing, and the run logs a warning with how many.
+
+**When the result was detected.** When every examined resource fails, a report says when Security Command Center last detected the oldest failure (the finding's `eventTime`), so it never looks fresher than its stalest part. When any resource passes, the report gives no time: Security Health Analytics records no time for a resource that passes.
+
+**What the numbers can and cannot say.**
+
+- **A pass is a resource with no active finding** while the detector is in effect. A resource created or fixed since the detector's last scan is reported by its state at that scan.
+- **Cloud Asset Inventory and Security Command Center update independently.** A new resource can be counted (and pass) before its first scan; a deleted one can fail until its finding turns inactive.
+- **Some types are searched more widely than the reference names them.** Cloud Asset Inventory's search returns regional disks under `compute.googleapis.com/Disk`, regional backend services under `compute.googleapis.com/BackendService`, and global addresses and forwarding rules under `Address` and `ForwardingRule`. Where a detector is documented for only one of the pair (the disk detectors, `LOAD_BALANCER_LOGGING_DISABLED`, `ORG_POLICY_LOCATION_RESTRICTION`), the other's resources are counted, pass, and the conclusion says so.
+- **A report holds at most 500 failures** (the protocol's limit); the examined count still includes every resource.
+- **Quota.** Each control and scope is one `searchAllResources` listing of up to 500 resources a page, charged to the host project (400 requests a minute per project, 1,500 per organisation). The connector waits and retries when Google answers that the quota is exhausted.
 
 ## What "Re-evaluate now" can and cannot do
 
@@ -163,6 +190,7 @@ The worker's service account (`complytrain-w-<install id>`):
 |---|---|---|
 | `roles/securitycenter.findingsViewer` | the organisation, or each folder and project in `folder_ids` and `project_ids` | List findings (`securitycenter.findings.list`). Read only. |
 | `roles/securitycentermanagement.viewer` | the same | Read whether Security Health Analytics and each detector are in effect (`securitycentermanagement.securityCenterServices.get`), so that no findings can be told apart from a detector that is not running. Read only. |
+| `roles/cloudasset.viewer` | the same | Search the resources each detector examines (`cloudasset.assets.searchAllResources`), which are what the connector counts. Read only; the role also reads resources' metadata and IAM policies, which the connector does not ask for. |
 | `roles/secretmanager.secretAccessor`, `roles/secretmanager.secretVersionAdder` | the module's secret only | Read the token or the credentials, and add the version that replaces them. It never deletes or disables a version. |
 | `roles/datastore.user` | the host project, with an IAM condition limiting it to the connector's own Firestore database | The run lease, so runs never overlap, and the install record. |
 | `roles/run.jobsExecutorWithOverrides` | the worker job only | Start its own next run when work is left over. Cloud Scheduler starts the job with this identity too. |
@@ -177,7 +205,7 @@ Everything in the host project, named `complytrain-…-<install id>` (a random i
 
 | Resource | Purpose |
 |---|---|
-| Enabled APIs | Cloud Run, Cloud Scheduler, Firestore, Secret Manager, Security Command Center, Security Center Management, IAM, Resource Manager. Left enabled on destroy, since other workloads may use them. |
+| Enabled APIs | Cloud Run, Cloud Scheduler, Firestore, Secret Manager, Security Command Center, Security Center Management, Cloud Asset Inventory, IAM, Resource Manager. Left enabled on destroy, since other workloads may use them. |
 | Service accounts (worker; receiver in webhook mode) | The connector's identities, as above. |
 | IAM bindings | As above. |
 | Secret Manager secret | The enrollment token until the install step adds the signing secret. Replicated only to `region`, encrypted with Google's default key. |
@@ -229,6 +257,6 @@ docker run --rm -v "$PWD":/data -w /data --entrypoint sh ghcr.io/terraform-linte
 docker run --rm -v "$PWD":/tf bridgecrew/checkov:3.4.15 -d /tf --framework terraform --compact --quiet
 ```
 
-**The routing catalogue** (`catalogue/gcp-security-controls.json`) routes one ComplyTrain control per Security Health Analytics detector: the control code is `GCP-` and the finding category (`GCP-OPEN_FIREWALL`), so it cannot collide with another pack's or a tenant's own codes. A route is narrowed by whichever of `gcp_folder` and `gcp_project` the bound target names (the core's `optionalDimensions`). The categories come from Google's Security Health Analytics findings reference (https://cloud.google.com/security-command-center/docs/concepts-vulnerabilities-findings); the file records the source and the date it was retrieved. Regenerate it with `npm run generate:catalogue -w @complytrain/control-connector-gcp` (or `node gcp/scripts/generate-catalogue.ts --from <saved page>`).
+**The routing catalogue** (`catalogue/gcp-security-controls.json`) routes one ComplyTrain control per Security Health Analytics detector: the control code is `GCP-` and the finding category (`GCP-OPEN_FIREWALL`), so it cannot collide with another pack's or a tenant's own codes. A route is narrowed by whichever of `gcp_folder` and `gcp_project` the bound target names (the core's `optionalDimensions`). The categories and each detector's supported asset types come from Google's Security Health Analytics findings reference (https://cloud.google.com/security-command-center/docs/concepts-vulnerabilities-findings); every type is checked against Cloud Asset Inventory's supported asset types (https://cloud.google.com/asset-inventory/docs/supported-asset-types), and each check records how it is counted (`assets`: `exact`, `narrowed` with its conditions, or `not_narrowable`, and a caveat wherever the count includes resources the detector does not examine). The generator derives the Cloud SQL engine narrowing from each entry's description; the other narrowings and caveats are curated in the generator, each tied to text of the reference that must still be there. The file records both sources and the date they were retrieved. Regenerate it with `npm run generate:catalogue -w @complytrain/control-connector-gcp` (or `node gcp/scripts/generate-catalogue.ts --from <saved findings page> --types-from <saved asset types page>`).
 
 **Release.** The module names the image `ghcr.io/skylen-corp/complytrain-gcp-connector:<version>` (the `image` default in `terraform/variables.tf`), and is served from the git tag `gcp-v<version>`. Publishing the image is the release workflow's job (skylen-corp/complytrain#5525).

@@ -20,6 +20,10 @@ locals {
   # The roots whose findings are read: the folders and projects listed, or else the organisation.
   read_organization = length(var.folder_ids) == 0 && length(var.project_ids) == 0
 
+  # Granted at each root: the findings, whether each detector is in effect, and the resources it
+  # examines, which are what the connector counts.
+  read_roles = ["roles/securitycenter.findingsViewer", "roles/securitycentermanagement.viewer", "roles/cloudasset.viewer"]
+
   # Changes with every new token, so applying one writes it into the secret and enrolls again. A
   # 48-bit prefix of the token's hash identifies the token without revealing it.
   token_version = nonsensitive(parseint(substr(sha256(var.enrollment_token), 0, 12), 16))
@@ -29,6 +33,7 @@ locals {
   enrollment_key = nonsensitive(substr(sha256(join("\n", [var.enrollment_token, var.api_url, var.producer_code, var.trigger_mode])), 0, 16))
 
   apis = toset([
+    "cloudasset.googleapis.com",
     "cloudresourcemanager.googleapis.com",
     "cloudscheduler.googleapis.com",
     "firestore.googleapis.com",
@@ -58,7 +63,7 @@ resource "google_service_account" "worker" {
   project      = var.project_id
   account_id   = "complytrain-w-${local.install_id}"
   display_name = "ComplyTrain connector worker"
-  description  = "Reads Security Command Center findings and reports them to ComplyTrain. Writes only its own secret and Firestore database."
+  description  = "Reads Security Command Center findings and the resources they cover, and reports them to ComplyTrain. Writes only its own secret and Firestore database."
 
   depends_on = [google_project_service.connector]
 }
@@ -77,7 +82,7 @@ resource "google_service_account" "receiver" {
 # ---------------------------------------------------------------- read access at the roots
 
 resource "google_organization_iam_member" "findings_viewer" {
-  for_each = local.read_organization ? toset(["roles/securitycenter.findingsViewer", "roles/securitycentermanagement.viewer"]) : toset([])
+  for_each = local.read_organization ? toset(local.read_roles) : toset([])
 
   org_id = var.organization_id
   role   = each.value
@@ -86,7 +91,7 @@ resource "google_organization_iam_member" "findings_viewer" {
 
 resource "google_folder_iam_member" "findings_viewer" {
   for_each = {
-    for pair in setproduct(var.folder_ids, ["roles/securitycenter.findingsViewer", "roles/securitycentermanagement.viewer"]) :
+    for pair in setproduct(var.folder_ids, local.read_roles) :
     "${pair[0]} ${pair[1]}" => { folder = pair[0], role = pair[1] }
   }
 
@@ -97,7 +102,7 @@ resource "google_folder_iam_member" "findings_viewer" {
 
 resource "google_project_iam_member" "findings_viewer" {
   for_each = {
-    for pair in setproduct(var.project_ids, ["roles/securitycenter.findingsViewer", "roles/securitycentermanagement.viewer"]) :
+    for pair in setproduct(var.project_ids, local.read_roles) :
     "${pair[0]} ${pair[1]}" => { project = pair[0], role = pair[1] }
   }
 

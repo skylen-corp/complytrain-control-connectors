@@ -13,13 +13,15 @@ export const SIGNING_SECRET = 'c2lnbmluZy1zZWNyZXQtZm9yLXRoZS1nY3AtY29ubmVjdG9yL
 export const ENROLLMENT_TOKEN = 'ctet_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 export const INSTALL_KEY = '3f2a9c1d7e5b4a60';
 
-/** A routing catalogue for the tests: ComplyTrain controls on the detectors the documented examples show. */
+const SHIPPED = loadCatalogue();
+
+/** A routing catalogue for the tests: ComplyTrain controls on the detectors the documented examples show, counted as the shipped catalogue counts them. */
 export const TEST_CATALOGUE = loadCatalogue({
     schemaVersion: 1,
     pack: { code: 'gcp-security-controls', version: '1.0.0' },
     routes: ['API_KEY_APIS_UNRESTRICTED', 'OPEN_FIREWALL', 'ADMIN_SERVICE_ACCOUNT', 'ALLOYDB_AUTO_BACKUP_DISABLED'].map(category => ({
         controlCode: `GCP-${category}`,
-        checks: [{ engine: 'security-command-center', checkId: category }],
+        checks: [{ engine: 'security-command-center', checkId: category, assets: SHIPPED.counting.get(category) }],
         targetKinds: ['gcp'],
         scopeDimensions: [],
         optionalDimensions: ['gcp_folder', 'gcp_project']

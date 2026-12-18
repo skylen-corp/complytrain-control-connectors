@@ -1,0 +1,12 @@
+{
+  "results": [
+    {
+      "name": "//compute.googleapis.com/projects/my-project/zones/us-central1-a/instances/instance-2-1",
+      "location": "us-central1-a"
+    },
+    {
+      "name": "//compute.googleapis.com/projects/my-project/zones/us-central1-a/instances/instance-1",
+      "location": "us-central1-a"
+    }
+  ]
+}
