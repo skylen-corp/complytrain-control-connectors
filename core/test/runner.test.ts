@@ -33,6 +33,29 @@ describe('combining check readings', () => {
         assert.equal(combined.sourceEvaluatedAt?.toISOString(), '2026-12-10T06:00:00.000Z');
     });
 
+    it('claims no source time when a check that examined something cannot say when it evaluated', () => {
+        // Act
+        const combined = combineReadings([
+            { checkId: 'timed', reading: { results: [{ resourceId: 'a', passed: true }], sourceEvaluatedAt: new Date('2026-12-10T08:00:00Z') } },
+            { checkId: 'untimed', reading: { results: [{ resourceId: 'a', passed: true }], sourceEvaluatedAt: null } }
+        ]);
+
+        // Assert
+        assert.equal(combined.sourceEvaluatedAt, null);
+    });
+
+    it('takes no time from a check that examined nothing', () => {
+        // Act
+        const combined = combineReadings([
+            { checkId: 'examined', reading: { results: [{ resourceId: 'a', passed: true }], sourceEvaluatedAt: new Date('2026-12-10T08:00:00Z') } },
+            { checkId: 'empty-untimed', reading: { results: [], sourceEvaluatedAt: null } },
+            { checkId: 'empty-older', reading: { results: [], sourceEvaluatedAt: new Date('2026-12-01T00:00:00Z') } }
+        ]);
+
+        // Assert
+        assert.equal(combined.sourceEvaluatedAt?.toISOString(), '2026-12-10T08:00:00.000Z');
+    });
+
     it('reports nothing examined, and no source time when no source gave one', () => {
         assert.deepEqual(combineReadings([{ checkId: 'x', reading: { results: [], sourceEvaluatedAt: null } }]),
             { examined: 0, passed: 0, findings: [], sourceEvaluatedAt: null });
@@ -118,6 +141,51 @@ describe('running the work list', () => {
             assert.equal(report?.passed, 0);
             assert.equal(report?.conclusion, 'Not assessed. Control S3.1 is disabled in Security Hub.');
             assert.equal(report?.occurrenceId, occurrenceId);
+        } finally {
+            await standIn.close();
+        }
+    });
+
+    it('sends the engine\'s note as the conclusion of an assessed report, whether or not anything failed', async () => {
+        // Arrange
+        const occurrenceId = randomUUID();
+        const occurrence: OccurrenceWorkItem = { ...base, kind: 'occurrence', occurrenceId, scheduledDate: '2026-12-10', daysOpen: 0 };
+        const standIn = await startComplyTrainStandIn({ ...credentials, work: [occurrence] });
+        const note = 'Resources the check excludes are counted as passed.';
+        const { engine } = fixedEngine({ results: [{ resourceId: 'a', passed: true }], sourceEvaluatedAt: null, note },
+            { mode: 'unavailable' });
+        try {
+            // Act
+            await runWork({
+                client: new ComplyTrainClient({ baseUrl: standIn.url, userAgent: 'runner-test' }),
+                credentials, catalogue, engines: [engine], logger: silent
+            });
+
+            // Assert
+            const report = standIn.reports[0]?.report;
+            assert.equal(report?.examined, 1);
+            assert.equal(report?.passed, 1);
+            assert.equal(report?.conclusion, note);
+        } finally {
+            await standIn.close();
+        }
+    });
+
+    it('sends no conclusion for an assessed report whose engine gave no note', async () => {
+        // Arrange
+        const occurrenceId = randomUUID();
+        const occurrence: OccurrenceWorkItem = { ...base, kind: 'occurrence', occurrenceId, scheduledDate: '2026-12-10', daysOpen: 0 };
+        const standIn = await startComplyTrainStandIn({ ...credentials, work: [occurrence] });
+        const { engine } = fixedEngine({ results: [{ resourceId: 'a', passed: false }], sourceEvaluatedAt: null }, { mode: 'unavailable' });
+        try {
+            // Act
+            await runWork({
+                client: new ComplyTrainClient({ baseUrl: standIn.url, userAgent: 'runner-test' }),
+                credentials, catalogue, engines: [engine], logger: silent
+            });
+
+            // Assert
+            assert.equal(standIn.reports[0]?.report.conclusion, undefined);
         } finally {
             await standIn.close();
         }

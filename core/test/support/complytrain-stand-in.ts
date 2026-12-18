@@ -11,7 +11,7 @@
 
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { computeSignature, fingerprintSecret, HEADERS } from '../../src/signing.ts';
+import { computeSignature, fingerprintSecret, HEADERS, SIGNATURE_VERSIONS, type SignatureVersion } from '../../src/signing.ts';
 import type { ControlReport, EnrollRequest, WorkItem } from '../../src/protocol.ts';
 
 export interface ReceivedReport {
@@ -65,8 +65,14 @@ export async function startComplyTrainStandIn(options: StandInOptions): Promise<
         const nonce = header(HEADERS.nonce);
         if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return 'CONTROL_REPORT_TIMESTAMP_OUT_OF_WINDOW';
         if (seenNonces.has(nonce)) return 'CONTROL_REPORT_NONCE_REPLAYED';
-        const expected = computeSignature(options.secret, req.method ?? '', path, timestamp, nonce, body);
-        if (expected !== header(HEADERS.signature)) return 'CONTROL_REPORT_SIGNATURE_INVALID';
+        // As ComplyTrain reads it (#5493): `v<N>=<hex>`, or bare hex told by its length.
+        const sent = header(HEADERS.signature);
+        const [tag, hex] = sent.includes('=') ? sent.split('=', 2) as [string, string] : [undefined, sent];
+        const version = (Object.keys(SIGNATURE_VERSIONS) as SignatureVersion[])
+            .find(v => (tag === undefined || tag === v) && SIGNATURE_VERSIONS[v].hexLength === hex.length);
+        if (!version || computeSignature(options.secret, req.method ?? '', path, timestamp, nonce, body, version) !== hex) {
+            return 'CONTROL_REPORT_SIGNATURE_INVALID';
+        }
         seenNonces.add(nonce);
         return null;
     };

@@ -35,6 +35,7 @@ export function workerEnv(overrides: Partial<WorkerEnvironment> = {}): WorkerEnv
         scheduleGroup: 'ComplyTrainControlConnector-ScheduleGroup-EXAMPLE',
         schedulerRoleArn: SCHEDULER_ROLE_ARN,
         recheckWaitSeconds: 600,
+        installedWith: 'cloudformation',
         ...overrides
     };
 }

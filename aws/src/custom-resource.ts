@@ -1,22 +1,15 @@
 /**
  * The stack's `Enrollment` custom resource, handled by the worker function.
  *
- * Creating (or updating) the stack enrolls the connector right away rather
- * than at its first scheduled run: the enrollment token lives only minutes,
- * and a refused token, a wrong ApiUrl or a Security Hub that is not enabled
- * here fails the stack with the reason in the CloudFormation console, where
- * the person installing it is looking.
+ * Creating (or updating) the stack enrolls the connector (install-enrollment.ts),
+ * so a refused token, a wrong ApiUrl or a Security Hub that is not enabled here
+ * fails the stack with the reason in the CloudFormation console.
  */
 
-import { GetFindingsCommand } from '@aws-sdk/client-securityhub';
-import { ComplyTrainUnreachableError } from '@complytrain/control-connector-core';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
-import { ensureEnrolled } from './credentials.ts';
-import { functionIdentity } from './environment.ts';
-import { ConnectorState } from './state.ts';
-import { WakeUps } from './wake-up.ts';
-import { enrollmentContext, type LambdaContext, type WorkerDeps } from './worker.ts';
+import { enrollAtInstall } from './install-enrollment.ts';
+import type { LambdaContext, WorkerDeps } from './worker.ts';
 
 export interface CustomResourceEvent {
     RequestType: 'Create' | 'Update' | 'Delete';
@@ -37,8 +30,6 @@ export function isCustomResourceEvent(event: unknown): event is CustomResourceEv
 const PHYSICAL_ID = 'complytrain-enrollment';
 /** CloudFormation shows the reason; its whole response must stay under 4 KB. */
 const MAX_REASON_CHARS = 1500;
-/** How long to wait for a run that holds the lease (a first tick may be enrolling already). */
-const LEASE_WAIT_MS = 120_000;
 
 interface Outcome {
     status: 'SUCCESS' | 'FAILED';
@@ -63,64 +54,12 @@ export async function failCustomResource(event: CustomResourceEvent, context: La
 }
 
 async function enroll(context: LambdaContext, deps: WorkerDeps): Promise<Outcome> {
-    const identity = functionIdentity(context.invokedFunctionArn);
-    const state = new ConnectorState(deps.clients.dynamoDb, deps.env.stateTable);
-    const holder = context.awsRequestId;
-
-    // Never enroll beside a run: both would present the same single-use token.
-    const giveUpAt = Date.now() + LEASE_WAIT_MS;
-    while (!await state.acquireLease(holder, Date.now() + context.getRemainingTimeInMillis() + 5_000)) {
-        if (Date.now() >= giveUpAt) return { status: 'FAILED', reason: 'Another run of the connector kept its lease for two minutes; try the stack operation again.' };
-        await new Promise(resolve => setTimeout(resolve, 2_000));
-    }
-
-    try {
-        const enrollment = await ensureEnrolled(enrollmentContext(deps, identity.accountId));
-        if (enrollment.status !== 'enrolled') return { status: 'FAILED', reason: enrollment.message };
-        if (enrollment.credentials.triggerMode !== deps.env.triggerMode) {
-            return {
-                status: 'FAILED',
-                reason: `The connector was enrolled in ${enrollment.credentials.triggerMode} mode, and ComplyTrain records the mode at enrollment. `
-                    + `To change TriggerMode to ${deps.env.triggerMode}, issue a new enrollment token in ComplyTrain and update the stack with it and the new mode together.`
-            };
-        }
-        await checkSecurityHub(deps);
-        return {
-            status: 'SUCCESS',
-            data: {
-                ProducerCode: enrollment.credentials.producerCode,
-                SecretFingerprint: enrollment.credentials.secretFingerprint,
-                TriggerMode: enrollment.credentials.triggerMode
-            }
-        };
-    } catch (error) {
-        if (error instanceof ComplyTrainUnreachableError) {
-            return { status: 'FAILED', reason: `ComplyTrain could not be reached at ${deps.env.apiUrl}: ${error.message}` };
-        }
-        throw error;
-    } finally {
-        if (await state.releaseLease(holder) === 'rerun') {
-            // A trigger arrived while enrolling: the run it asked for happens on a wake-up.
-            await state.dropLease(holder);
-            const functionArn = identity.functionArn;
-            await new WakeUps(deps.clients.scheduler, { groupName: deps.env.scheduleGroup, functionArn, roleArn: deps.env.schedulerRoleArn })
-                .schedule(new Date(), 'rerun');
-        }
-    }
-}
-
-/** Security Hub must be enabled where the connector runs, or it has nothing to read. */
-async function checkSecurityHub(deps: WorkerDeps): Promise<void> {
-    try {
-        await deps.clients.securityHub.send(new GetFindingsCommand({ MaxResults: 1 }));
-    } catch (error) {
-        const name = (error as Error).name;
-        if (name === 'InvalidAccessException' || name === 'AccessDeniedException') {
-            throw new Error(`Security Hub CSPM cannot be read in ${deps.clients.region} (${name}: ${(error as Error).message}). `
-                + 'Install the connector in the Security Hub delegated administrator account, in the region that aggregates findings.');
-        }
-        throw error;
-    }
+    const enrollment = await enrollAtInstall(context, deps);
+    if (enrollment.status === 'failed') return { status: 'FAILED', reason: enrollment.reason };
+    return {
+        status: 'SUCCESS',
+        data: { ProducerCode: enrollment.producerCode, SecretFingerprint: enrollment.secretFingerprint, TriggerMode: enrollment.triggerMode }
+    };
 }
 
 function respond(event: CustomResourceEvent, context: LambdaContext, outcome: Outcome): Promise<void> {

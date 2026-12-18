@@ -72,7 +72,7 @@ describe('the CloudFormation template', () => {
         for (const name of [
             'COMPLYTRAIN_API_URL', 'COMPLYTRAIN_PRODUCER_CODE', 'TRIGGER_MODE', 'TRIGGER_URL', 'SCOPE_ORGANIZATIONAL_UNIT_IDS',
             'SCOPE_ACCOUNT_IDS', 'SCOPE_REGIONS', 'SECRET_ARN', 'STATE_TABLE', 'SCHEDULE_GROUP', 'SCHEDULER_ROLE_ARN',
-            'RECHECK_WAIT_SECONDS', 'WORKER_FUNCTION_ARN'
+            'RECHECK_WAIT_SECONDS', 'INSTALLED_WITH', 'WORKER_FUNCTION_ARN'
         ]) {
             assert.match(template, new RegExp(`^ {10}${name}: `, 'm'), name);
         }

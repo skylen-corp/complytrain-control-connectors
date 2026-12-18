@@ -1,0 +1,68 @@
+{
+  "access": {},
+  "assetDisplayName": "eventApps",
+  "assetId": "organizations/ORGANIZATION_ID/assets/ASSET_ID",
+  "canonicalName": "projects/1032183397765/sources/4563429019522465317/findings/fdb789f992c67f6386ec735aca337bab",
+  "category": "API_KEY_APIS_UNRESTRICTED",
+  "compliances": [
+    {
+      "standard": "cis",
+      "version": "1.0",
+      "ids": [
+        "1.12"
+      ]
+    },
+    {
+      "standard": "cis",
+      "version": "1.1",
+      "ids": [
+        "1.14"
+      ]
+    },
+    {
+      "standard": "cis",
+      "version": "1.2",
+      "ids": [
+        "1.14"
+      ]
+    }
+  ],
+  "contacts": {
+    "security": {
+      "contacts": [
+        {
+          "email": "test@domainname.com"
+        }
+      ]
+    },
+    "technical": {
+      "contacts": [
+        {
+          "email": "test@domainname.com"
+        }
+      ]
+    }
+  },
+  "createTime": "2022-12-01T15:16:21.119Z",
+  "database": {},
+  "description": "Unrestricted API keys are insecure because they can be retrieved on devices on which the key is stored or can be seen publicly, e.g., from within a browser. In accordance with the principle of least privileges, it is recommended to restrict the APIs that can be called using each API key to only those required by an application. For more information, see https://docs.cloud.google.com/docs/authentication/api-keys#api_key_restrictions",
+  "eventTime": "2022-12-01T14:35:42.317Z",
+  "exfiltration": {},
+  "externalUri": "https://console.test.com/apis/credentials?project=eventapps-27705",
+  "findingClass": "MISCONFIGURATION",
+  "findingProviderId": "organizations/ORGANIZATION_ID/firstPartyFindingProviders/security_health_advisor",
+  "indicator": {},
+  "kernelRootkit": {},
+  "kubernetes": {},
+  "mitreAttack": {},
+  "mute": "UNDEFINED",
+  "name": "organizations/ORGANIZATION_ID/sources/SOURCE_ID/findings/FINDING_ID",
+  "parent": "organizations/ORGANIZATION_ID/sources/SOURCE_ID",
+  "parentDisplayName": "Security Health Analytics",
+  "resourceName": "//cloudresourcemanager.googleapis.com/projects/1032183397765",
+  "severity": "MEDIUM",
+  "sourceDisplayName": "Security Health Analytics",
+  "state": "ACTIVE",
+  "vulnerability": {},
+  "workflowState": "NEW"
+}

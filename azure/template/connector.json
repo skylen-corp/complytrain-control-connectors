@@ -1,0 +1,849 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-08-01/managementGroupDeploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.50.24.23643",
+      "templateHash": "6114559527393351839"
+    },
+    "description": "ComplyTrain control connector: reads Defender for Cloud and Azure Policy results and reports them to ComplyTrain."
+  },
+  "parameters": {
+    "apiUrl": {
+      "type": "string",
+      "metadata": {
+        "description": "The ComplyTrain API address of your organisation, for example https://acme.api.complytrain.net."
+      }
+    },
+    "producerCode": {
+      "type": "string",
+      "metadata": {
+        "description": "The producer code ComplyTrain showed when it issued the enrollment token."
+      }
+    },
+    "enrollmentToken": {
+      "type": "securestring",
+      "metadata": {
+        "description": "The one-time enrollment token from ComplyTrain. The connector exchanges it for its signing secret at install; to enroll again, deploy again with a new token."
+      }
+    },
+    "triggerMode": {
+      "type": "string",
+      "defaultValue": "poll",
+      "allowedValues": [
+        "poll",
+        "webhook"
+      ],
+      "metadata": {
+        "description": "poll: the connector asks ComplyTrain for work every minute and needs no inbound endpoint. webhook: ComplyTrain calls the Function App, verified by signature, and the connector asks for work every 15 minutes as well."
+      }
+    },
+    "managementGroupId": {
+      "type": "string",
+      "defaultValue": "[managementGroup().name]",
+      "metadata": {
+        "description": "The management group the connector reads, nested groups and subscriptions included. Its managed identity gets Reader and Security Reader there."
+      }
+    },
+    "subscriptionIds": {
+      "type": "array",
+      "defaultValue": [],
+      "metadata": {
+        "description": "Subscriptions in that management group to read. Empty reads all of them."
+      }
+    },
+    "location": {
+      "type": "string",
+      "defaultValue": "[deployment().location]",
+      "metadata": {
+        "description": "Where the connector's resources are created."
+      }
+    },
+    "hostSubscriptionId": {
+      "type": "string",
+      "minLength": 36,
+      "maxLength": 36,
+      "metadata": {
+        "description": "The subscription the connector runs in. It must be in the management group this template is deployed at."
+      }
+    },
+    "hostResourceGroupName": {
+      "type": "string",
+      "defaultValue": "complytrain-connector",
+      "minLength": 1,
+      "maxLength": 90,
+      "metadata": {
+        "description": "The resource group the template creates in the host subscription for the connector's resources."
+      }
+    },
+    "recheckWaitSeconds": {
+      "type": "int",
+      "defaultValue": 900,
+      "minValue": 60,
+      "maxValue": 3600,
+      "metadata": {
+        "description": "After starting an Azure Policy evaluation scan for \"Re-evaluate now\", how long the connector waits before it reads and reports."
+      }
+    },
+    "logRetentionInDays": {
+      "type": "int",
+      "defaultValue": 90,
+      "minValue": 30,
+      "maxValue": 730,
+      "metadata": {
+        "description": "How long the connector's logs are kept, in days."
+      }
+    },
+    "allowPolicyEvaluation": {
+      "type": "bool",
+      "defaultValue": true,
+      "metadata": {
+        "description": "Whether the connector may start Azure Policy evaluation scans for \"Re-evaluate now\". Without it, a re-check reports the latest results Azure already has."
+      }
+    },
+    "packageUri": {
+      "type": "string",
+      "defaultValue": "https://complytrainconnectors.blob.core.windows.net/azure/1.0.0/released-package.zip",
+      "metadata": {
+        "description": "The Function App package. The default is this release's; change it only to run a build of your own."
+      }
+    }
+  },
+  "variables": {
+    "installId": "[uniqueString(parameters('hostSubscriptionId'), parameters('hostResourceGroupName'))]"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "[format('complytrain-connector-group-{0}', variables('installId'))]",
+      "subscriptionId": "[parameters('hostSubscriptionId')]",
+      "location": "[deployment().location]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "name": {
+            "value": "[parameters('hostResourceGroupName')]"
+          },
+          "location": {
+            "value": "[parameters('location')]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2018-05-01/subscriptionDeploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.50.24.23643",
+              "templateHash": "12125916545496702091"
+            }
+          },
+          "parameters": {
+            "name": {
+              "type": "string"
+            },
+            "location": {
+              "type": "string"
+            }
+          },
+          "resources": [
+            {
+              "type": "Microsoft.Resources/resourceGroups",
+              "apiVersion": "2024-11-01",
+              "name": "[parameters('name')]",
+              "location": "[parameters('location')]"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "[format('complytrain-connector-host-{0}', variables('installId'))]",
+      "subscriptionId": "[parameters('hostSubscriptionId')]",
+      "resourceGroup": "[parameters('hostResourceGroupName')]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "location": {
+            "value": "[parameters('location')]"
+          },
+          "apiUrl": {
+            "value": "[parameters('apiUrl')]"
+          },
+          "producerCode": {
+            "value": "[parameters('producerCode')]"
+          },
+          "enrollmentToken": {
+            "value": "[parameters('enrollmentToken')]"
+          },
+          "triggerMode": {
+            "value": "[parameters('triggerMode')]"
+          },
+          "managementGroupId": {
+            "value": "[parameters('managementGroupId')]"
+          },
+          "subscriptionIds": {
+            "value": "[parameters('subscriptionIds')]"
+          },
+          "recheckWaitSeconds": {
+            "value": "[parameters('recheckWaitSeconds')]"
+          },
+          "logRetentionInDays": {
+            "value": "[parameters('logRetentionInDays')]"
+          },
+          "allowPolicyEvaluation": {
+            "value": "[parameters('allowPolicyEvaluation')]"
+          },
+          "packageUri": {
+            "value": "[parameters('packageUri')]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.50.24.23643",
+              "templateHash": "2260086488530312266"
+            }
+          },
+          "parameters": {
+            "location": {
+              "type": "string"
+            },
+            "apiUrl": {
+              "type": "string"
+            },
+            "producerCode": {
+              "type": "string"
+            },
+            "enrollmentToken": {
+              "type": "securestring"
+            },
+            "triggerMode": {
+              "type": "string"
+            },
+            "managementGroupId": {
+              "type": "string"
+            },
+            "subscriptionIds": {
+              "type": "array"
+            },
+            "recheckWaitSeconds": {
+              "type": "int"
+            },
+            "logRetentionInDays": {
+              "type": "int"
+            },
+            "allowPolicyEvaluation": {
+              "type": "bool"
+            },
+            "packageUri": {
+              "type": "string"
+            },
+            "enrollmentRun": {
+              "type": "string",
+              "defaultValue": "[utcNow()]",
+              "metadata": {
+                "description": "Differs on every deployment, so the enrollment step runs each time. The connector decides whether there is anything to do: the same token again changes nothing."
+              }
+            }
+          },
+          "variables": {
+            "$fxv#0": "#!/bin/bash\n# The install's enrollment step, run by the template's deployment script and by the Terraform\n# module's: it asks the Function App to enroll with ComplyTrain and fails the install with\n# ComplyTrain's reason when it cannot.\n#\n# The Function App answers:\n#   200  enrolled; the answer carries the producer code and the secret's fingerprint\n#   422  failed for a reason waiting does not fix (a refused token, an unreachable ComplyTrain,\n#        a broken configuration)\n# Anything else means the app is not ready yet: its code is still being deployed, or its roles on\n# the vault and storage have not reached Azure's authorization caches (which takes minutes). The\n# step asks again every ENROLL_RETRY_SECONDS (15) until ENROLL_DEADLINE_SECONDS (1200) have passed.\nset -euo pipefail\n\n: \"${ENROLL_URL:?ENROLL_URL is not set}\"\ndeadline=$(( $(date +%s) + ${ENROLL_DEADLINE_SECONDS:-1200} ))\nanswer=$(mktemp)\nstatus=000\n\nwhile :; do\n  # The endpoint waits for a running worker to finish before it enrolls, up to two minutes.\n  status=$(curl --silent --show-error --output \"$answer\" --write-out '%{http_code}' \\\n    --request POST --header 'Content-Length: 0' --max-time 240 \"$ENROLL_URL\") || status=000\n  case \"$status\" in\n    200)\n      jq --compact-output '{secretFingerprint, producerCode, triggerMode}' \"$answer\" > \"${AZ_SCRIPTS_OUTPUT_PATH:-/dev/stdout}\"\n      echo \"Enrolled with ComplyTrain as producer $(jq --raw-output .producerCode \"$answer\").\"\n      exit 0\n      ;;\n    422)\n      echo \"The connector could not enroll with ComplyTrain: $(jq --raw-output '.reason // \"no reason given\"' \"$answer\")\" >&2\n      exit 1\n      ;;\n  esac\n  if [ \"$(date +%s)\" -ge \"$deadline\" ]; then\n    echo \"The connector's enroll endpoint did not become ready in time (last answer: HTTP $status $(head -c 500 \"$answer\" 2>/dev/null)).\" >&2\n    exit 1\n  fi\n  sleep \"${ENROLL_RETRY_SECONDS:-15}\"\ndone\n",
+            "suffix": "[uniqueString(resourceGroup().id)]",
+            "functionAppName": "[format('ct-connector-{0}', variables('suffix'))]",
+            "storageAccountName": "[format('ctconnector{0}', variables('suffix'))]",
+            "keyVaultName": "[format('ct-kv-{0}', variables('suffix'))]",
+            "deploymentContainerName": "app-package",
+            "stateTableName": "connectorstate",
+            "workQueueName": "connector-work",
+            "storageBlobDataOwnerRoleId": "b7e6dc6d-f1e8-4753-8033-0f276bb0955b",
+            "storageQueueDataContributorRoleId": "974c5e8b-45b9-4653-ba55-5f855dd0fb88",
+            "storageTableDataContributorRoleId": "0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3",
+            "keyVaultSecretsOfficerRoleId": "b86a8fe4-44ce-4948-aee5-eccb2c155cd7",
+            "monitoringMetricsPublisherRoleId": "3913510d-42f4-4e42-8a64-420c390055eb"
+          },
+          "resources": [
+            {
+              "type": "Microsoft.OperationalInsights/workspaces",
+              "apiVersion": "2023-09-01",
+              "name": "[variables('functionAppName')]",
+              "location": "[parameters('location')]",
+              "properties": {
+                "sku": {
+                  "name": "PerGB2018"
+                },
+                "retentionInDays": "[parameters('logRetentionInDays')]"
+              }
+            },
+            {
+              "type": "Microsoft.Insights/components",
+              "apiVersion": "2020-02-02",
+              "name": "[variables('functionAppName')]",
+              "location": "[parameters('location')]",
+              "kind": "web",
+              "properties": {
+                "Application_Type": "web",
+                "WorkspaceResourceId": "[resourceId('Microsoft.OperationalInsights/workspaces', variables('functionAppName'))]",
+                "DisableLocalAuth": true
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.OperationalInsights/workspaces', variables('functionAppName'))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Storage/storageAccounts",
+              "apiVersion": "2024-01-01",
+              "name": "[variables('storageAccountName')]",
+              "location": "[parameters('location')]",
+              "kind": "StorageV2",
+              "sku": {
+                "name": "Standard_LRS"
+              },
+              "properties": {
+                "accessTier": "Hot",
+                "allowBlobPublicAccess": false,
+                "allowCrossTenantReplication": false,
+                "allowSharedKeyAccess": false,
+                "defaultToOAuthAuthentication": true,
+                "minimumTlsVersion": "TLS1_2",
+                "supportsHttpsTrafficOnly": true,
+                "publicNetworkAccess": "Enabled",
+                "networkAcls": {
+                  "defaultAction": "Allow",
+                  "bypass": "AzureServices"
+                }
+              }
+            },
+            {
+              "type": "Microsoft.Storage/storageAccounts/blobServices",
+              "apiVersion": "2024-01-01",
+              "name": "[format('{0}/{1}', variables('storageAccountName'), 'default')]",
+              "dependsOn": [
+                "[resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName'))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Storage/storageAccounts/blobServices/containers",
+              "apiVersion": "2024-01-01",
+              "name": "[format('{0}/{1}/{2}', variables('storageAccountName'), 'default', variables('deploymentContainerName'))]",
+              "properties": {
+                "publicAccess": "None"
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Storage/storageAccounts/blobServices', variables('storageAccountName'), 'default')]"
+              ]
+            },
+            {
+              "type": "Microsoft.Storage/storageAccounts/tableServices",
+              "apiVersion": "2024-01-01",
+              "name": "[format('{0}/{1}', variables('storageAccountName'), 'default')]",
+              "dependsOn": [
+                "[resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName'))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Storage/storageAccounts/tableServices/tables",
+              "apiVersion": "2024-01-01",
+              "name": "[format('{0}/{1}/{2}', variables('storageAccountName'), 'default', variables('stateTableName'))]",
+              "dependsOn": [
+                "[resourceId('Microsoft.Storage/storageAccounts/tableServices', variables('storageAccountName'), 'default')]"
+              ]
+            },
+            {
+              "type": "Microsoft.Storage/storageAccounts/queueServices",
+              "apiVersion": "2024-01-01",
+              "name": "[format('{0}/{1}', variables('storageAccountName'), 'default')]",
+              "dependsOn": [
+                "[resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName'))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Storage/storageAccounts/queueServices/queues",
+              "apiVersion": "2024-01-01",
+              "name": "[format('{0}/{1}/{2}', variables('storageAccountName'), 'default', variables('workQueueName'))]",
+              "dependsOn": [
+                "[resourceId('Microsoft.Storage/storageAccounts/queueServices', variables('storageAccountName'), 'default')]"
+              ]
+            },
+            {
+              "type": "Microsoft.KeyVault/vaults",
+              "apiVersion": "2024-11-01",
+              "name": "[variables('keyVaultName')]",
+              "location": "[parameters('location')]",
+              "properties": {
+                "tenantId": "[tenant().tenantId]",
+                "sku": {
+                  "family": "A",
+                  "name": "standard"
+                },
+                "enableRbacAuthorization": true,
+                "enableSoftDelete": true,
+                "softDeleteRetentionInDays": 7,
+                "publicNetworkAccess": "Enabled",
+                "networkAcls": {
+                  "defaultAction": "Allow",
+                  "bypass": "AzureServices"
+                }
+              }
+            },
+            {
+              "type": "Microsoft.KeyVault/vaults/secrets",
+              "apiVersion": "2024-11-01",
+              "name": "[format('{0}/{1}', variables('keyVaultName'), 'enrollment-token')]",
+              "properties": {
+                "value": "[parameters('enrollmentToken')]",
+                "contentType": "text/plain"
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.KeyVault/vaults', variables('keyVaultName'))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Insights/diagnosticSettings",
+              "apiVersion": "2021-05-01-preview",
+              "scope": "[resourceId('Microsoft.KeyVault/vaults', variables('keyVaultName'))]",
+              "name": "audit",
+              "properties": {
+                "workspaceId": "[resourceId('Microsoft.OperationalInsights/workspaces', variables('functionAppName'))]",
+                "logs": [
+                  {
+                    "categoryGroup": "audit",
+                    "enabled": true
+                  }
+                ]
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.KeyVault/vaults', variables('keyVaultName'))]",
+                "[resourceId('Microsoft.OperationalInsights/workspaces', variables('functionAppName'))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Web/serverfarms",
+              "apiVersion": "2024-11-01",
+              "name": "[variables('functionAppName')]",
+              "location": "[parameters('location')]",
+              "kind": "functionapp",
+              "sku": {
+                "name": "FC1",
+                "tier": "FlexConsumption"
+              },
+              "properties": {
+                "reserved": true
+              }
+            },
+            {
+              "type": "Microsoft.Web/sites",
+              "apiVersion": "2024-11-01",
+              "name": "[variables('functionAppName')]",
+              "location": "[parameters('location')]",
+              "kind": "functionapp,linux",
+              "identity": {
+                "type": "SystemAssigned"
+              },
+              "properties": {
+                "serverFarmId": "[resourceId('Microsoft.Web/serverfarms', variables('functionAppName'))]",
+                "httpsOnly": true,
+                "publicNetworkAccess": "Enabled",
+                "siteConfig": {
+                  "minTlsVersion": "1.2",
+                  "ftpsState": "Disabled",
+                  "http20Enabled": true,
+                  "appSettings": [
+                    {
+                      "name": "AzureWebJobsStorage__accountName",
+                      "value": "[variables('storageAccountName')]"
+                    },
+                    {
+                      "name": "APPLICATIONINSIGHTS_CONNECTION_STRING",
+                      "value": "[reference(resourceId('Microsoft.Insights/components', variables('functionAppName')), '2020-02-02').ConnectionString]"
+                    },
+                    {
+                      "name": "APPLICATIONINSIGHTS_AUTHENTICATION_STRING",
+                      "value": "Authorization=AAD"
+                    },
+                    {
+                      "name": "COMPLYTRAIN_API_URL",
+                      "value": "[parameters('apiUrl')]"
+                    },
+                    {
+                      "name": "COMPLYTRAIN_PRODUCER_CODE",
+                      "value": "[parameters('producerCode')]"
+                    },
+                    {
+                      "name": "TRIGGER_MODE",
+                      "value": "[parameters('triggerMode')]"
+                    },
+                    {
+                      "name": "TICK_SCHEDULE",
+                      "value": "[if(equals(parameters('triggerMode'), 'poll'), '0 */1 * * * *', '0 */15 * * * *')]"
+                    },
+                    {
+                      "name": "INSTALLED_WITH",
+                      "value": "bicep"
+                    },
+                    {
+                      "name": "POLICY_EVALUATION",
+                      "value": "[if(parameters('allowPolicyEvaluation'), 'enabled', 'disabled')]"
+                    },
+                    {
+                      "name": "SCOPE_MANAGEMENT_GROUP_ID",
+                      "value": "[parameters('managementGroupId')]"
+                    },
+                    {
+                      "name": "SCOPE_SUBSCRIPTION_IDS",
+                      "value": "[join(parameters('subscriptionIds'), ',')]"
+                    },
+                    {
+                      "name": "COMPLYTRAIN_AZURE_TENANT_ID",
+                      "value": "[tenant().tenantId]"
+                    },
+                    {
+                      "name": "KEY_VAULT_URL",
+                      "value": "[reference(resourceId('Microsoft.KeyVault/vaults', variables('keyVaultName')), '2024-11-01').vaultUri]"
+                    },
+                    {
+                      "name": "STORAGE_TABLE_ENDPOINT",
+                      "value": "[reference(resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName')), '2024-01-01').primaryEndpoints.table]"
+                    },
+                    {
+                      "name": "STORAGE_QUEUE_ENDPOINT",
+                      "value": "[reference(resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName')), '2024-01-01').primaryEndpoints.queue]"
+                    },
+                    {
+                      "name": "STATE_TABLE",
+                      "value": "[variables('stateTableName')]"
+                    },
+                    {
+                      "name": "WORK_QUEUE",
+                      "value": "[variables('workQueueName')]"
+                    },
+                    {
+                      "name": "RECHECK_WAIT_SECONDS",
+                      "value": "[string(parameters('recheckWaitSeconds'))]"
+                    }
+                  ]
+                },
+                "functionAppConfig": {
+                  "deployment": {
+                    "storage": {
+                      "type": "blobContainer",
+                      "value": "[format('{0}{1}', reference(resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName')), '2024-01-01').primaryEndpoints.blob, variables('deploymentContainerName'))]",
+                      "authentication": {
+                        "type": "SystemAssignedIdentity"
+                      }
+                    }
+                  },
+                  "scaleAndConcurrency": {
+                    "maximumInstanceCount": 10,
+                    "instanceMemoryMB": 512
+                  },
+                  "runtime": {
+                    "name": "node",
+                    "version": "24"
+                  }
+                }
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', variables('storageAccountName'), 'default', variables('deploymentContainerName'))]",
+                "[resourceId('Microsoft.Insights/components', variables('functionAppName'))]",
+                "[resourceId('Microsoft.Web/serverfarms', variables('functionAppName'))]",
+                "[resourceId('Microsoft.Storage/storageAccounts/tableServices/tables', variables('storageAccountName'), 'default', variables('stateTableName'))]",
+                "[resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName'))]",
+                "[resourceId('Microsoft.KeyVault/vaults', variables('keyVaultName'))]",
+                "[resourceId('Microsoft.Storage/storageAccounts/queueServices/queues', variables('storageAccountName'), 'default', variables('workQueueName'))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Web/sites/basicPublishingCredentialsPolicies",
+              "apiVersion": "2024-11-01",
+              "name": "[format('{0}/{1}', variables('functionAppName'), 'scm')]",
+              "properties": {
+                "allow": false
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Web/sites', variables('functionAppName'))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName'))]",
+              "name": "[guid(resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName')), resourceId('Microsoft.Web/sites', variables('functionAppName')), variables('storageBlobDataOwnerRoleId'))]",
+              "properties": {
+                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('storageBlobDataOwnerRoleId'))]",
+                "principalId": "[reference(resourceId('Microsoft.Web/sites', variables('functionAppName')), '2024-11-01', 'full').identity.principalId]",
+                "principalType": "ServicePrincipal"
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Web/sites', variables('functionAppName'))]",
+                "[resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName'))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName'))]",
+              "name": "[guid(resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName')), resourceId('Microsoft.Web/sites', variables('functionAppName')), variables('storageQueueDataContributorRoleId'))]",
+              "properties": {
+                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('storageQueueDataContributorRoleId'))]",
+                "principalId": "[reference(resourceId('Microsoft.Web/sites', variables('functionAppName')), '2024-11-01', 'full').identity.principalId]",
+                "principalType": "ServicePrincipal"
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Web/sites', variables('functionAppName'))]",
+                "[resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName'))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName'))]",
+              "name": "[guid(resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName')), resourceId('Microsoft.Web/sites', variables('functionAppName')), variables('storageTableDataContributorRoleId'))]",
+              "properties": {
+                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('storageTableDataContributorRoleId'))]",
+                "principalId": "[reference(resourceId('Microsoft.Web/sites', variables('functionAppName')), '2024-11-01', 'full').identity.principalId]",
+                "principalType": "ServicePrincipal"
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Web/sites', variables('functionAppName'))]",
+                "[resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName'))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.KeyVault/vaults', variables('keyVaultName'))]",
+              "name": "[guid(resourceId('Microsoft.KeyVault/vaults', variables('keyVaultName')), resourceId('Microsoft.Web/sites', variables('functionAppName')), variables('keyVaultSecretsOfficerRoleId'))]",
+              "properties": {
+                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('keyVaultSecretsOfficerRoleId'))]",
+                "principalId": "[reference(resourceId('Microsoft.Web/sites', variables('functionAppName')), '2024-11-01', 'full').identity.principalId]",
+                "principalType": "ServicePrincipal"
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Web/sites', variables('functionAppName'))]",
+                "[resourceId('Microsoft.KeyVault/vaults', variables('keyVaultName'))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.Insights/components', variables('functionAppName'))]",
+              "name": "[guid(resourceId('Microsoft.Insights/components', variables('functionAppName')), resourceId('Microsoft.Web/sites', variables('functionAppName')), variables('monitoringMetricsPublisherRoleId'))]",
+              "properties": {
+                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('monitoringMetricsPublisherRoleId'))]",
+                "principalId": "[reference(resourceId('Microsoft.Web/sites', variables('functionAppName')), '2024-11-01', 'full').identity.principalId]",
+                "principalType": "ServicePrincipal"
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Insights/components', variables('functionAppName'))]",
+                "[resourceId('Microsoft.Web/sites', variables('functionAppName'))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Web/sites/extensions",
+              "apiVersion": "2024-11-01",
+              "name": "[format('{0}/{1}', variables('functionAppName'), 'onedeploy')]",
+              "properties": {
+                "packageUri": "[parameters('packageUri')]",
+                "remoteBuild": false
+              },
+              "dependsOn": [
+                "[extensionResourceId(resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName')), 'Microsoft.Authorization/roleAssignments', guid(resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName')), resourceId('Microsoft.Web/sites', variables('functionAppName')), variables('storageBlobDataOwnerRoleId')))]",
+                "[resourceId('Microsoft.Web/sites', variables('functionAppName'))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Resources/deploymentScripts",
+              "apiVersion": "2023-08-01",
+              "name": "complytrain-enrollment",
+              "location": "[parameters('location')]",
+              "kind": "AzureCLI",
+              "properties": {
+                "azCliVersion": "2.89.1",
+                "forceUpdateTag": "[parameters('enrollmentRun')]",
+                "timeout": "PT30M",
+                "retentionInterval": "PT1H",
+                "cleanupPreference": "OnSuccess",
+                "environmentVariables": [
+                  {
+                    "name": "ENROLL_URL",
+                    "value": "[format('https://{0}/api/enroll', reference(resourceId('Microsoft.Web/sites', variables('functionAppName')), '2024-11-01').defaultHostName)]"
+                  }
+                ],
+                "scriptContent": "[variables('$fxv#0')]"
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Web/sites/extensions', variables('functionAppName'), 'onedeploy')]",
+                "[resourceId('Microsoft.KeyVault/vaults/secrets', variables('keyVaultName'), 'enrollment-token')]",
+                "[extensionResourceId(resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName')), 'Microsoft.Authorization/roleAssignments', guid(resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName')), resourceId('Microsoft.Web/sites', variables('functionAppName')), variables('storageQueueDataContributorRoleId')))]",
+                "[extensionResourceId(resourceId('Microsoft.KeyVault/vaults', variables('keyVaultName')), 'Microsoft.Authorization/roleAssignments', guid(resourceId('Microsoft.KeyVault/vaults', variables('keyVaultName')), resourceId('Microsoft.Web/sites', variables('functionAppName')), variables('keyVaultSecretsOfficerRoleId')))]",
+                "[resourceId('Microsoft.Web/sites', variables('functionAppName'))]",
+                "[extensionResourceId(resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName')), 'Microsoft.Authorization/roleAssignments', guid(resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName')), resourceId('Microsoft.Web/sites', variables('functionAppName')), variables('storageTableDataContributorRoleId')))]"
+              ]
+            }
+          ],
+          "outputs": {
+            "principalId": {
+              "type": "string",
+              "value": "[reference(resourceId('Microsoft.Web/sites', variables('functionAppName')), '2024-11-01', 'full').identity.principalId]"
+            },
+            "functionAppName": {
+              "type": "string",
+              "value": "[variables('functionAppName')]"
+            },
+            "secretFingerprint": {
+              "type": "string",
+              "value": "[reference(resourceId('Microsoft.Resources/deploymentScripts', 'complytrain-enrollment'), '2023-08-01').outputs.secretFingerprint]"
+            }
+          }
+        }
+      },
+      "dependsOn": [
+        "[subscriptionResourceId(parameters('hostSubscriptionId'), 'Microsoft.Resources/deployments', format('complytrain-connector-group-{0}', variables('installId')))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "[format('complytrain-connector-read-access-{0}', variables('installId'))]",
+      "scope": "[format('Microsoft.Management/managementGroups/{0}', parameters('managementGroupId'))]",
+      "location": "[deployment().location]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "principalId": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', parameters('hostSubscriptionId'), parameters('hostResourceGroupName')), 'Microsoft.Resources/deployments', format('complytrain-connector-host-{0}', variables('installId'))), '2025-04-01').outputs.principalId.value]"
+          },
+          "installId": {
+            "value": "[variables('installId')]"
+          },
+          "allowPolicyEvaluation": {
+            "value": "[parameters('allowPolicyEvaluation')]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-08-01/managementGroupDeploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.50.24.23643",
+              "templateHash": "14564385540149863230"
+            }
+          },
+          "parameters": {
+            "principalId": {
+              "type": "string"
+            },
+            "installId": {
+              "type": "string"
+            },
+            "allowPolicyEvaluation": {
+              "type": "bool"
+            }
+          },
+          "variables": {
+            "readerRoleId": "acdd72a7-3385-48ef-bd42-f606fba81ae7",
+            "securityReaderRoleId": "39bc4728-0917-49c7-9d2c-d95423bc2eb4"
+          },
+          "resources": [
+            {
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "name": "[guid(managementGroup().id, parameters('principalId'), variables('readerRoleId'))]",
+              "properties": {
+                "roleDefinitionId": "[tenantResourceId('Microsoft.Authorization/roleDefinitions', variables('readerRoleId'))]",
+                "principalId": "[parameters('principalId')]",
+                "principalType": "ServicePrincipal",
+                "description": "ComplyTrain control connector: reads resources and policy compliance."
+              }
+            },
+            {
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "name": "[guid(managementGroup().id, parameters('principalId'), variables('securityReaderRoleId'))]",
+              "properties": {
+                "roleDefinitionId": "[tenantResourceId('Microsoft.Authorization/roleDefinitions', variables('securityReaderRoleId'))]",
+                "principalId": "[parameters('principalId')]",
+                "principalType": "ServicePrincipal",
+                "description": "ComplyTrain control connector: reads Defender for Cloud assessments."
+              }
+            },
+            {
+              "condition": "[parameters('allowPolicyEvaluation')]",
+              "type": "Microsoft.Authorization/roleDefinitions",
+              "apiVersion": "2022-04-01",
+              "name": "[guid(managementGroup().id, parameters('installId'), 'policy-evaluation')]",
+              "properties": {
+                "roleName": "[format('ComplyTrain connector policy evaluation {0}', parameters('installId'))]",
+                "description": "Starts Azure Policy evaluation scans, so the ComplyTrain connector can answer \"Re-evaluate now\" with fresh results.",
+                "type": "CustomRole",
+                "permissions": [
+                  {
+                    "actions": [
+                      "Microsoft.PolicyInsights/policyStates/triggerEvaluation/action"
+                    ],
+                    "notActions": []
+                  }
+                ],
+                "assignableScopes": [
+                  "[managementGroup().id]"
+                ]
+              }
+            },
+            {
+              "condition": "[parameters('allowPolicyEvaluation')]",
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "name": "[guid(managementGroup().id, parameters('principalId'), 'policy-evaluation')]",
+              "properties": {
+                "roleDefinitionId": "[extensionResourceId(managementGroup().id, 'Microsoft.Authorization/roleDefinitions', guid(managementGroup().id, parameters('installId'), 'policy-evaluation'))]",
+                "principalId": "[parameters('principalId')]",
+                "principalType": "ServicePrincipal",
+                "description": "ComplyTrain control connector: starts Azure Policy evaluation scans for \"Re-evaluate now\"."
+              },
+              "dependsOn": [
+                "[extensionResourceId(managementGroup().id, 'Microsoft.Authorization/roleDefinitions', guid(managementGroup().id, parameters('installId'), 'policy-evaluation'))]"
+              ]
+            }
+          ]
+        }
+      },
+      "dependsOn": [
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', parameters('hostSubscriptionId'), parameters('hostResourceGroupName')), 'Microsoft.Resources/deployments', format('complytrain-connector-host-{0}', variables('installId')))]"
+      ]
+    }
+  ],
+  "outputs": {
+    "secretFingerprint": {
+      "type": "string",
+      "metadata": {
+        "description": "The fingerprint of the signing secret the connector received at enrollment. ComplyTrain shows the same fingerprint on the producer."
+      },
+      "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', parameters('hostSubscriptionId'), parameters('hostResourceGroupName')), 'Microsoft.Resources/deployments', format('complytrain-connector-host-{0}', variables('installId'))), '2025-04-01').outputs.secretFingerprint.value]"
+    },
+    "functionAppName": {
+      "type": "string",
+      "metadata": {
+        "description": "The Function App that runs the connector. Its logs are in the Application Insights resource next to it."
+      },
+      "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', parameters('hostSubscriptionId'), parameters('hostResourceGroupName')), 'Microsoft.Resources/deployments', format('complytrain-connector-host-{0}', variables('installId'))), '2025-04-01').outputs.functionAppName.value]"
+    }
+  }
+}

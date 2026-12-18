@@ -18,7 +18,8 @@ const WORKER_ENV = {
     STATE_TABLE: 'ComplyTrainControlConnector-StateTable-EXAMPLE',
     SCHEDULE_GROUP: 'ComplyTrainControlConnector-ScheduleGroup-EXAMPLE',
     SCHEDULER_ROLE_ARN: 'arn:aws:iam::123456789012:role/ComplyTrainControlConnector-SchedulerRole-EXAMPLE',
-    RECHECK_WAIT_SECONDS: '600'
+    RECHECK_WAIT_SECONDS: '600',
+    INSTALLED_WITH: 'cloudformation'
 };
 
 describe('function configuration', () => {
@@ -29,6 +30,8 @@ describe('function configuration', () => {
         assert.equal(env.triggerUrl, null);
         assert.deepEqual(env.stackScope, { organizationalUnitIds: [], accountIds: ['123456789012'], regions: ['eu-central-1', 'eu-west-1'] });
         assert.equal(env.recheckWaitSeconds, 600);
+        assert.equal(env.installedWith, 'cloudformation');
+        assert.equal(workerEnvironment({ ...WORKER_ENV, INSTALLED_WITH: 'terraform' }).installedWith, 'terraform');
     });
 
     it('needs the Function URL in webhook mode', () => {
@@ -45,6 +48,8 @@ describe('function configuration', () => {
         assert.throws(() => workerEnvironment({ ...WORKER_ENV, RECHECK_WAIT_SECONDS: '30' }), ConfigurationError);
         assert.throws(() => workerEnvironment({ ...WORKER_ENV, SCOPE_ACCOUNT_IDS: 'prod' }), ConfigurationError);
         assert.throws(() => workerEnvironment({ ...WORKER_ENV, SECRET_ARN: '' }), /SECRET_ARN is not set/);
+        assert.throws(() => workerEnvironment({ ...WORKER_ENV, INSTALLED_WITH: 'pulumi' }), /INSTALLED_WITH must be cloudformation or terraform, got "pulumi"/);
+        assert.throws(() => workerEnvironment({ ...WORKER_ENV, INSTALLED_WITH: undefined }), /INSTALLED_WITH is not set/);
         assert.throws(() => receiverEnvironment({ AWS_REGION: 'eu-central-1' }), ConfigurationError);
     });
 

@@ -110,7 +110,7 @@ describe('the stack\'s enrollment step', () => {
 
                 // Assert
                 assert.equal(received[0]?.body['Status'], 'FAILED');
-                assert.match(String(received[0]?.body['Reason']), /^ComplyTrain refused the enrollment token .*CONTROL_ENROLLMENT_TOKEN_INVALID.*Issue a new enrollment token/);
+                assert.match(String(received[0]?.body['Reason']), /^ComplyTrain refused the enrollment token .*CONTROL_ENROLLMENT_TOKEN_INVALID.*Issue a new enrollment token in ComplyTrain and update the stack's EnrollmentToken parameter with it\.$/);
                 assert.equal(received[0]?.body['Data'], undefined);
             });
         });
@@ -151,7 +151,7 @@ describe('the stack\'s enrollment step', () => {
 
                 // Assert
                 assert.equal(received[0]?.body['Status'], 'FAILED');
-                assert.match(String(received[0]?.body['Reason']), /enrolled in poll mode.*issue a new enrollment token/);
+                assert.match(String(received[0]?.body['Reason']), /enrolled in poll mode.*To change TriggerMode to webhook, issue a new enrollment token in ComplyTrain and update the stack with it and the new mode together\./);
                 assert.equal(received[0]?.body['PhysicalResourceId'], 'complytrain-enrollment');
             });
         });

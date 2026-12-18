@@ -1,0 +1,33 @@
+{
+  "name": "@complytrain/control-connector-azure",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The ComplyTrain control connector for Azure: a Function App that reads Defender for Cloud and Azure Policy results and reports them to ComplyTrain, installed with Bicep (Deploy to Azure) or Terraform.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24.7.0"
+  },
+  "scripts": {
+    "prepare-core": "npm run build -w @complytrain/control-connector-core",
+    "typecheck": "npm run prepare-core && tsc -p tsconfig.json",
+    "test": "npm run prepare-core && node --test \"test/**/*.test.ts\"",
+    "build": "npm run prepare-core && node scripts/package-function.ts",
+    "generate:catalogue": "node scripts/generate-catalogue.ts",
+    "lint:static": "sh scripts/static-checks.sh"
+  },
+  "dependencies": {
+    "@azure/arm-policyinsights": "6.0.0",
+    "@azure/arm-resourcegraph": "5.0.0",
+    "@azure/core-rest-pipeline": "1.25.1",
+    "@azure/data-tables": "13.3.2",
+    "@azure/functions": "4.17.1",
+    "@azure/identity": "4.14.1",
+    "@azure/keyvault-secrets": "4.12.0",
+    "@azure/storage-queue": "12.32.0",
+    "@complytrain/control-connector-core": "0.2.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

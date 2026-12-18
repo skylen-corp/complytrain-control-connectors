@@ -1,8 +1,9 @@
 /**
  * The Lambda entry points. One bundle, two functions:
  *
- * - `worker`: scheduled ticks, accepted triggers, wake-ups and the stack's
- *   enrollment step;
+ * - `worker`: scheduled ticks, accepted triggers, wake-ups and the install's
+ *   enrollment step (the stack's custom resource, or the Terraform module's
+ *   invocation);
  * - `receiver`: the Function URL in webhook mode.
  *
  * Everything built from the environment is built once per cold start.
@@ -17,6 +18,7 @@ import { receiverEnvironment, workerEnvironment } from './environment.ts';
 import { TriggerReceiver, type FunctionUrlEvent, type FunctionUrlResult } from './receiver.ts';
 import { AccountResolver } from './scope.ts';
 import { ConnectorState } from './state.ts';
+import { handleEnrollInvocation, isEnrollInvocation, type EnrollmentAnswer } from './terraform-enrollment.ts';
 import { CONNECTOR_VERSION, USER_AGENT } from './version.ts';
 import { parseWorkerAction, runWorker, type LambdaContext, type WorkerDeps, type WorkerResult } from './worker.ts';
 
@@ -37,7 +39,7 @@ function buildWorkerDeps(): WorkerDeps {
     };
 }
 
-export async function worker(event: unknown, context: LambdaContext): Promise<WorkerResult | void> {
+export async function worker(event: unknown, context: LambdaContext): Promise<WorkerResult | EnrollmentAnswer | void> {
     if (isCustomResourceEvent(event)) {
         try {
             workerDeps ??= buildWorkerDeps();
@@ -48,6 +50,7 @@ export async function worker(event: unknown, context: LambdaContext): Promise<Wo
         return handleCustomResource(event, context, workerDeps);
     }
     workerDeps ??= buildWorkerDeps();
+    if (isEnrollInvocation(event)) return handleEnrollInvocation(context, workerDeps);
     return runWorker(parseWorkerAction(event), context, workerDeps);
 }
 

@@ -1,0 +1,28 @@
+{
+  "kind": "sql#instance",
+  "state": "RUNNABLE",
+  "databaseVersion": "POSTGRES_13",
+  "settings": {
+    "authorizedGaeApplications": [],
+    "tier": "db-custom-2-7680",
+    "kind": "sql#settings",
+    "availabilityType": "REGIONAL",
+    "pricingPlan": "PER_USE",
+    "replicationType": "SYNCHRONOUS",
+    "activationPolicy": "ALWAYS",
+    "ipConfiguration": {
+      "authorizedNetworks": [],
+      "pscConfig": {
+        "allowedConsumerProjects": [
+          "ALLOWED_PROJECTS"
+        ],
+        "pscEnabled": true
+      },
+      "ipv4Enabled": false
+    }
+  },
+  "createTime": "2023-06-14T18:48:34.975Z",
+  "sqlNetworkArchitecture": "NEW_NETWORK_ARCHITECTURE",
+  "pscServiceAttachmentLink": "projects/PROJECT_ID/regions/REGION_NAME/serviceAttachments/SERVICE_ATTACHMENT_ID",
+  "dnsName": "DNS_NAME"
+}

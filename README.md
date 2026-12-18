@@ -25,7 +25,7 @@ Every report is limited to what is listed here. Nothing else from your account i
 
 ## Security of the exchange
 
-- **Signed requests.** Every request after enrollment is signed with HMAC-SHA256 over the method, path, timestamp, a single-use nonce and the exact body. ComplyTrain refuses an unsigned, altered, replayed or stale request.
+- **Signed requests.** Every request after enrollment is signed with HMAC-SHA-384 over the method, path, timestamp, a single-use nonce and the exact body. ComplyTrain refuses an unsigned, altered, replayed or stale request. A trigger ComplyTrain sends is verified by any signature it carries in a version the connector knows (HMAC-SHA-384, -512 or -256), so it keeps working when ComplyTrain withdraws an algorithm.
 - **The secret never travels through a link or a person.** The install link carries only a single-use enrollment token with a short lifetime. The connector exchanges it for the secret once and keeps the secret in your secret store.
 - **Triggers are verified.** In webhook mode, ComplyTrain's "re-evaluate now" trigger is signed the same way, and the connector verifies it. A trigger only tells the connector to fetch its work list; the connector never acts on the trigger's content.
 - **Retries are safe.** Each report carries an idempotency key derived from the check it answers, so a retried report is never counted twice.

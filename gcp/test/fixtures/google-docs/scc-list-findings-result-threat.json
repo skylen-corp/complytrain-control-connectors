@@ -1,0 +1,24 @@
+{
+  "finding": {
+    "name": "organizations/ORGANIZATION_ID/sources/SOURCE_ID/findings/FINDING_ID",
+    "parentDisplayName": "SOURCE_DISPLAY_NAME",
+    "resourceName": "//cloudresourcemanager.googleapis.com/projects/PROJECT_NUMBER",
+    "state": "ACTIVE",
+    "category": "Malware: Cryptomining Bad Domain",
+    "eventTime": "2021-11-10T17:41:41.594Z",
+    "createTime": "2021-11-10T17:41:42.014Z",
+    "severity": "LOW",
+    "canonicalName": "projects/PROJECT_NUMBER/sources/SOURCE_ID/findings/FINDING_ID",
+    "mute": "UNDEFINED",
+    "findingClass": "THREAT",
+    "indicator": {
+      "domains": ["DOMAIN"]
+    }
+  },
+  "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/projects/PROJECT_NUMBER",
+    "gcpMetadata": {
+      "projectDisplayName": "PROJECT_ID"
+    }
+  }
+}

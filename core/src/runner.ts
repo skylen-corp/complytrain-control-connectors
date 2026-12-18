@@ -125,7 +125,11 @@ function plan(item: WorkItem, catalogue: RoutingCatalogue, engines: Map<string, 
  * The checks' readings as one observation. A resource examined by several
  * checks passes only if it passed all of them; each failure is its own finding.
  * The source evaluation time is the oldest one, so the report never claims to
- * be fresher than its stalest part.
+ * be fresher than its stalest part. When a check that examined something cannot
+ * say when its source evaluated, the combined time is unknown too: taking the
+ * other checks' time would make that part look as fresh as they are. A check
+ * that examined nothing contributes nothing to the report, so its time is not
+ * considered.
  */
 export function combineReadings(readings: Array<{ checkId: string; reading: CheckReading }>): {
     examined: number; passed: number; findings: Finding[]; sourceEvaluatedAt: Date | null;
@@ -134,6 +138,7 @@ export function combineReadings(readings: Array<{ checkId: string; reading: Chec
     const resources = new Set<string>();
     const findings: Finding[] = [];
     let oldest: Date | null = null;
+    let unknownTime = false;
     for (const { checkId, reading } of readings) {
         for (const result of reading.results) {
             resources.add(result.resourceId);
@@ -142,7 +147,10 @@ export function combineReadings(readings: Array<{ checkId: string; reading: Chec
                 findings.push({ resource: result.resourceId, check: checkId, ...(result.detail ? { detail: result.detail } : {}) });
             }
         }
-        if (reading.sourceEvaluatedAt && (oldest === null || reading.sourceEvaluatedAt < oldest)) {
+        if (reading.results.length === 0) continue;
+        if (reading.sourceEvaluatedAt === null) {
+            unknownTime = true;
+        } else if (oldest === null || reading.sourceEvaluatedAt < oldest) {
             oldest = reading.sourceEvaluatedAt;
         }
     }
@@ -150,8 +158,16 @@ export function combineReadings(readings: Array<{ checkId: string; reading: Chec
         examined: resources.size,
         passed: resources.size - failedResources.size,
         findings,
-        sourceEvaluatedAt: oldest
+        sourceEvaluatedAt: unknownTime ? null : oldest
     };
+}
+
+/** The notes of the checks that examined something, each once, or null when there are none. */
+function assessedConclusion(readings: Array<{ reading: CheckReading }>): string | null {
+    const notes = [...new Set(readings.flatMap(r => r.reading.results.length > 0 && r.reading.note ? [r.reading.note] : []))];
+    if (notes.length === 0) return null;
+    const text = notes.join(' ');
+    return text.length <= LIMITS.maxConclusionChars ? text : `${text.slice(0, LIMITS.maxConclusionChars - 1)}…`;
 }
 
 function notAssessedConclusion(reasons: string[]): string {
@@ -261,7 +277,7 @@ export async function runWork(connector: Connector, options: RunOptions = {}): P
             // Nothing examined is not assessed, never passed: say why, in the report.
             const conclusion = combined.examined === 0
                 ? notAssessedConclusion(readings.flatMap(r => r.reading.notAssessedReason ? [r.reading.notAssessedReason] : []))
-                : null;
+                : assessedConclusion(readings);
             const result = await connector.client.submitControlReport(connector.credentials, item.bindingId, {
                 idempotencyKey: idempotencyKeyFor(item),
                 periodEnd: today,
