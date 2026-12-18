@@ -24,9 +24,9 @@ resource "google_project_iam_member" "receiver_state" {
 }
 
 # Public, because ComplyTrain calls it from outside Google Cloud without Google credentials. Every
-# request must carry ComplyTrain's signature (HMAC-SHA256 over method, path, timestamp, nonce and
-# body), a timestamp within five minutes and an unused nonce; anything else is refused before the
-# worker is started. The receiver reads no findings and holds only the right to start the worker.
+# request must carry ComplyTrain's signature (HMAC-SHA-384, or another version it accepts, over
+# method, path, timestamp, nonce and body), a timestamp within five minutes and an unused nonce;
+# anything else is refused before the worker is started. The receiver reads no findings and holds only the right to start the worker.
 resource "google_cloud_run_v2_service" "receiver" {
   count = local.webhook ? 1 : 0
 

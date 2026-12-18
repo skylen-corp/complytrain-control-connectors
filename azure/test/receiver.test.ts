@@ -38,7 +38,8 @@ function trigger(options: { secret?: string; timestamp?: number; nonce?: string;
             'X-CT-Event': 'control.check_now',
             'X-CT-Timestamp': timestamp,
             'X-CT-Nonce': nonce,
-            'X-CT-Signature': computeSignature(options.secret ?? SIGNING_SECRET, 'POST', '/api/trigger', timestamp, nonce, body)
+            // As ComplyTrain signs once HMAC-SHA-256 is withdrawn from its outbound policy (#5493).
+            'X-CT-Signatures': `v2=${computeSignature(options.secret ?? SIGNING_SECRET, 'POST', '/api/trigger', timestamp, nonce, body, 'v2')}`
         },
         body,
         sourceIp: '203.0.113.10'
