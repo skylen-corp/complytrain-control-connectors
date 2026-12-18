@@ -1,7 +1,13 @@
 import { strict as assert } from 'node:assert';
+import { randomUUID } from 'node:crypto';
 import { describe, it } from 'node:test';
-import { combineReadings, idempotencyKeyFor } from '../src/runner.ts';
+import { ComplyTrainClient } from '../src/client.ts';
+import type { CheckEngine, CheckReading, CheckScope, FreshEvaluation } from '../src/engine.ts';
+import { combineReadings, idempotencyKeyFor, runWork, type Logger } from '../src/runner.ts';
 import type { OccurrenceWorkItem, RecheckWorkItem } from '../src/protocol.ts';
+import { startComplyTrainStandIn } from './support/complytrain-stand-in.ts';
+
+const silent: Logger = { info: () => undefined, warn: () => undefined, error: () => undefined };
 
 const base = {
     bindingId: 'b1', controlCode: 'AWS-S3-1', controlName: 'n', objective: null, implementationCode: 'i', implementationName: 'n',
@@ -39,5 +45,104 @@ describe('idempotency keys', () => {
         const recheck: RecheckWorkItem = { ...base, kind: 'recheck', recheckRequestId: 'r-1', requestedAt: '', expiresAt: '' };
         assert.equal(idempotencyKeyFor(occurrence), 'occurrence:o-1');
         assert.equal(idempotencyKeyFor(recheck), 'recheck:r-1');
+    });
+});
+
+describe('running the work list', () => {
+    const credentials = { producerCode: 'aws-prod', secret: 'runner-secret' };
+    const catalogue = {
+        schemaVersion: 1,
+        pack: { code: 'aws-security-controls', version: '1.0.0' },
+        routes: [{ controlCode: 'AWS-S3-1', checks: [{ engine: 'fixed', checkId: 'S3.1' }], targetKinds: ['aws'], scopeDimensions: [] }]
+    };
+
+    /** The owner-approved stand-in for a real engine: fixed readings, and a record of what it was asked. */
+    function fixedEngine(reading: CheckReading, fresh: FreshEvaluation) {
+        const asked = { fresh: 0, read: 0 };
+        const engine: CheckEngine = {
+            name: 'fixed',
+            supports: () => true,
+            requestFresh: async () => { asked.fresh++; return fresh; },
+            read: async () => { asked.read++; return reading; }
+        };
+        return { engine, asked };
+    }
+
+    const recheck = (id: string): RecheckWorkItem => ({
+        ...base, bindingId: `b-${id}`, kind: 'recheck', recheckRequestId: id,
+        requestedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 3_600_000).toISOString()
+    });
+
+    it('leaves a re-check an earlier run is waiting on alone: no new evaluation, no read, no report', async () => {
+        // Arrange
+        const recheckId = randomUUID();
+        const standIn = await startComplyTrainStandIn({ ...credentials, work: [recheck(recheckId)] });
+        const { engine, asked } = fixedEngine({ results: [{ resourceId: 'a', passed: true }], sourceEvaluatedAt: null },
+            { mode: 'after', readAfter: new Date(Date.now() + 600_000) });
+        try {
+            // Act
+            const result = await runWork({
+                client: new ComplyTrainClient({ baseUrl: standIn.url, userAgent: 'runner-test' }),
+                credentials, catalogue, engines: [engine], logger: silent
+            }, { awaiting: [recheckId] });
+
+            // Assert
+            assert.deepEqual(result.outcomes.map(o => o.status), ['deferred']);
+            assert.equal(result.pending, null);
+            assert.deepEqual(asked, { fresh: 0, read: 0 });
+            assert.equal(standIn.reports.length, 0);
+        } finally {
+            await standIn.close();
+        }
+    });
+
+    it('reports nothing examined as not assessed, with the engine\'s reason as the conclusion', async () => {
+        // Arrange
+        const occurrenceId = randomUUID();
+        const occurrence: OccurrenceWorkItem = { ...base, kind: 'occurrence', occurrenceId, scheduledDate: '2026-12-10', daysOpen: 0 };
+        const standIn = await startComplyTrainStandIn({ ...credentials, work: [occurrence] });
+        const { engine } = fixedEngine({ results: [], sourceEvaluatedAt: null, notAssessedReason: 'Control S3.1 is disabled in Security Hub.' },
+            { mode: 'unavailable' });
+        try {
+            // Act
+            const result = await runWork({
+                client: new ComplyTrainClient({ baseUrl: standIn.url, userAgent: 'runner-test' }),
+                credentials, catalogue, engines: [engine], logger: silent
+            });
+
+            // Assert
+            assert.equal(result.outcomes[0]?.status, 'not_assessed');
+            assert.equal(standIn.reports.length, 1);
+            const report = standIn.reports[0]?.report;
+            assert.equal(report?.examined, 0);
+            assert.equal(report?.passed, 0);
+            assert.equal(report?.conclusion, 'Not assessed. Control S3.1 is disabled in Security Hub.');
+            assert.equal(report?.occurrenceId, occurrenceId);
+        } finally {
+            await standIn.close();
+        }
+    });
+
+    it('narrows a check by the optional dimensions the target has, and only those', async () => {
+        // Arrange
+        const scopes: CheckScope[] = [];
+        const engine: CheckEngine = {
+            name: 'fixed', supports: () => true, requestFresh: async () => ({ mode: 'unavailable' }),
+            read: async (_id, scope) => { scopes.push(scope); return { results: [{ resourceId: 'a', passed: true }], sourceEvaluatedAt: null }; }
+        };
+        const account: OccurrenceWorkItem = { ...base, bindingId: 'b-account', targetDimensions: { aws_account: '123456789012', business_unit: 'x' }, kind: 'occurrence', occurrenceId: randomUUID(), scheduledDate: '2026-12-10', daysOpen: 0 };
+        const organisation: OccurrenceWorkItem = { ...base, bindingId: 'b-org', targetDimensions: {}, kind: 'occurrence', occurrenceId: randomUUID(), scheduledDate: '2026-12-10', daysOpen: 0 };
+        const standIn = await startComplyTrainStandIn({ ...credentials, work: [account, organisation] });
+        const optional = { ...catalogue, routes: [{ ...catalogue.routes[0]!, optionalDimensions: ['aws_account', 'region'] }] };
+        try {
+            // Act
+            await runWork({ client: new ComplyTrainClient({ baseUrl: standIn.url, userAgent: 'runner-test' }), credentials, catalogue: optional, engines: [engine], logger: silent });
+
+            // Assert: the account target is narrowed to its account; the organisation-wide one is not narrowed.
+            assert.deepEqual(scopes.map(s => s.dimensions), [{ aws_account: '123456789012' }, {}]);
+            assert.equal(standIn.reports.length, 2);
+        } finally {
+            await standIn.close();
+        }
     });
 });

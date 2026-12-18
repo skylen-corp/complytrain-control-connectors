@@ -12,7 +12,7 @@
 import { findRoute, type ControlRoute, type RoutingCatalogue } from './catalogue.ts';
 import type { ComplyTrainClient, ProducerCredentials } from './client.ts';
 import type { CheckEngine, CheckReading, CheckScope } from './engine.ts';
-import type { ControlReport, ControlReportResult, Finding, RecheckWorkItem, WorkItem } from './protocol.ts';
+import { LIMITS, type ControlReport, type ControlReportResult, type Finding, type RecheckWorkItem, type WorkItem } from './protocol.ts';
 import { boundFindings } from './validation.ts';
 
 export interface Logger {
@@ -49,9 +49,13 @@ export interface PendingRecheck extends ResumeState {
 
 export type ItemOutcome =
     | { status: 'reported'; item: WorkItem; result: ControlReportResult }
-    /** Reported as not assessed, because this connector cannot evaluate it; the reason is in the report. */
+    /**
+     * Reported as not assessed: this connector cannot evaluate it, or its
+     * source had nothing to examine. The reason is in the report.
+     */
     | { status: 'not_assessed'; item: WorkItem; reason: string; result: ControlReportResult }
     | { status: 'failed'; item: WorkItem; error: string }
+    /** A re-check waiting for a fresh evaluation, requested by this run or (when `awaiting`) an earlier one. */
     | { status: 'deferred'; item: RecheckWorkItem }
     /** Left for the next run because the deadline came first. */
     | { status: 'skipped'; item: WorkItem };
@@ -59,6 +63,21 @@ export type ItemOutcome =
 export interface RunResult {
     outcomes: ItemOutcome[];
     pending: PendingRecheck | null;
+}
+
+export interface RunOptions {
+    /** Epoch milliseconds after which no item is started and no call is retried. */
+    deadline?: number;
+    /** Read these deferred re-checks now. */
+    resume?: ResumeState;
+    /**
+     * Re-check request ids an earlier run deferred and is still waiting on.
+     * They are left alone: not asked to evaluate again, not read, not part of
+     * this run's `pending`. A platform whose runs overlap a deferral (a
+     * schedule that ticks while a re-check waits) passes them here, or every
+     * tick would ask its source for a fresh evaluation again.
+     */
+    awaiting?: readonly string[];
 }
 
 /** A re-check is reported this long before ComplyTrain would time it out. */
@@ -95,6 +114,10 @@ function plan(item: WorkItem, catalogue: RoutingCatalogue, engines: Map<string, 
     }
     const dimensions: Record<string, string> = {};
     for (const d of route.scopeDimensions) dimensions[d] = item.targetDimensions[d] as string;
+    for (const d of route.optionalDimensions ?? []) {
+        const value = item.targetDimensions[d];
+        if (value) dimensions[d] = value;
+    }
     return { item, route, scope: { targetCode: item.targetCode, targetKind: item.targetKind, dimensions } };
 }
 
@@ -131,15 +154,21 @@ export function combineReadings(readings: Array<{ checkId: string; reading: Chec
     };
 }
 
+function notAssessedConclusion(reasons: string[]): string {
+    const text = `Not assessed. ${reasons.length > 0 ? reasons.join(' ') : 'The source had nothing to examine.'}`;
+    return text.length <= LIMITS.maxConclusionChars ? text : `${text.slice(0, LIMITS.maxConclusionChars - 1)}…`;
+}
+
 function answering(item: WorkItem): Pick<ControlReport, 'occurrenceId' | 'recheckRequestId'> {
     return item.kind === 'recheck' ? { recheckRequestId: item.recheckRequestId } : { occurrenceId: item.occurrenceId };
 }
 
-export async function runWork(connector: Connector, options: { deadline?: number; resume?: ResumeState } = {}): Promise<RunResult> {
+export async function runWork(connector: Connector, options: RunOptions = {}): Promise<RunResult> {
     const log = connector.logger ?? jsonLogger;
     const engines = new Map(connector.engines.map(engine => [engine.name, engine]));
     const call = options.deadline !== undefined ? { deadline: options.deadline } : {};
     const resumed = new Set(options.resume?.recheckRequestIds ?? []);
+    const awaiting = new Set((options.awaiting ?? []).filter(id => !resumed.has(id)));
     const resumedNotBefore = options.resume ? new Date(options.resume.notBefore) : null;
 
     const { work } = await connector.client.listWork(connector.credentials, { includeRechecks: true, ...call });
@@ -152,9 +181,18 @@ export async function runWork(connector: Connector, options: { deadline?: number
     let readAfter: Date | null = null;
     const deferred: RecheckWorkItem[] = [];
 
+    const waitingOnEarlierRun = new Set<string>();
+    for (const p of plans) {
+        if (p.item.kind === 'recheck' && awaiting.has(p.item.recheckRequestId)) {
+            waitingOnEarlierRun.add(p.item.recheckRequestId);
+            outcomes.push({ status: 'deferred', item: p.item });
+        }
+    }
+
     for (const p of plans) {
         if ('unroutable' in p || p.item.kind !== 'recheck') continue;
         const item = p.item;
+        if (waitingOnEarlierRun.has(item.recheckRequestId)) continue;
         if (resumed.has(item.recheckRequestId)) {
             notBeforeById.set(item.recheckRequestId, resumedNotBefore);
             continue;
@@ -186,7 +224,7 @@ export async function runWork(connector: Connector, options: { deadline?: number
 
     for (const p of plans) {
         const item = p.item;
-        if (item.kind === 'recheck' && deferredIds.has(item.recheckRequestId)) continue;
+        if (item.kind === 'recheck' && (deferredIds.has(item.recheckRequestId) || waitingOnEarlierRun.has(item.recheckRequestId))) continue;
         if (options.deadline !== undefined && Date.now() >= options.deadline) {
             outcomes.push({ status: 'skipped', item });
             continue;
@@ -220,6 +258,10 @@ export async function runWork(connector: Connector, options: { deadline?: number
                 readings.push({ checkId: check.checkId, reading: await engine.read(check.checkId, p.scope, notBefore) });
             }
             const combined = combineReadings(readings);
+            // Nothing examined is not assessed, never passed: say why, in the report.
+            const conclusion = combined.examined === 0
+                ? notAssessedConclusion(readings.flatMap(r => r.reading.notAssessedReason ? [r.reading.notAssessedReason] : []))
+                : null;
             const result = await connector.client.submitControlReport(connector.credentials, item.bindingId, {
                 idempotencyKey: idempotencyKeyFor(item),
                 periodEnd: today,
@@ -227,13 +269,16 @@ export async function runWork(connector: Connector, options: { deadline?: number
                 passed: combined.passed,
                 ...(combined.findings.length > 0 ? { findings: boundFindings(combined.findings) } : {}),
                 ...answering(item),
-                ...(combined.sourceEvaluatedAt ? { sourceEvaluatedAt: combined.sourceEvaluatedAt.toISOString() } : {})
+                ...(combined.sourceEvaluatedAt ? { sourceEvaluatedAt: combined.sourceEvaluatedAt.toISOString() } : {}),
+                ...(conclusion !== null ? { conclusion } : {})
             }, call);
             log.info('Reported', {
                 bindingId: item.bindingId, controlCode: item.controlCode, outcome: result.outcome,
                 examined: combined.examined, passed: combined.passed, reportId: result.reportId
             });
-            outcomes.push({ status: 'reported', item, result });
+            outcomes.push(conclusion !== null
+                ? { status: 'not_assessed', item, reason: conclusion, result }
+                : { status: 'reported', item, result });
         } catch (error) {
             log.error('Evaluating or reporting failed; the item stays open for the next run', {
                 bindingId: item.bindingId, controlCode: item.controlCode, error: (error as Error).message

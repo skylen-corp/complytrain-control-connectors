@@ -1,0 +1,116 @@
+/**
+ * The functions' configuration, which the template passes as environment
+ * variables. Read once per cold start and checked, so a broken stack fails at
+ * its first run with a message that names the parameter.
+ */
+
+import { parseStackScope, type StackScope } from './scope.ts';
+import type { TriggerMode } from './credentials.ts';
+
+export class ConfigurationError extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = 'ConfigurationError';
+    }
+}
+
+type Env = Record<string, string | undefined>;
+
+function required(env: Env, name: string): string {
+    const value = env[name]?.trim();
+    if (!value) throw new ConfigurationError(`The environment variable ${name} is not set`);
+    return value;
+}
+
+function seconds(env: Env, name: string, min: number, max: number): number {
+    const raw = required(env, name);
+    const value = Number(raw);
+    if (!Number.isInteger(value) || value < min || value > max) {
+        throw new ConfigurationError(`${name} must be a whole number of seconds from ${min} to ${max}, got "${raw}"`);
+    }
+    return value;
+}
+
+export interface WorkerEnvironment {
+    region: string;
+    apiUrl: string;
+    producerCode: string;
+    triggerMode: TriggerMode;
+    /** The Function URL ComplyTrain posts triggers to; set in webhook mode only. */
+    triggerUrl: string | null;
+    stackScope: StackScope;
+    secretId: string;
+    stateTable: string;
+    scheduleGroup: string;
+    schedulerRoleArn: string;
+    recheckWaitSeconds: number;
+}
+
+export interface ReceiverEnvironment {
+    region: string;
+    secretId: string;
+    stateTable: string;
+    workerFunctionArn: string;
+}
+
+export function workerEnvironment(env: Env): WorkerEnvironment {
+    const apiUrl = required(env, 'COMPLYTRAIN_API_URL');
+    let origin: URL;
+    try {
+        origin = new URL(apiUrl);
+    } catch {
+        throw new ConfigurationError(`ApiUrl "${apiUrl}" is not a URL`);
+    }
+    if (origin.protocol !== 'https:' || origin.pathname !== '/' || origin.search || origin.hash || origin.username) {
+        throw new ConfigurationError(`ApiUrl must be an https origin such as https://acme.api.complytrain.net, got "${apiUrl}"`);
+    }
+    const triggerMode = required(env, 'TRIGGER_MODE');
+    if (triggerMode !== 'webhook' && triggerMode !== 'poll') throw new ConfigurationError(`TriggerMode must be webhook or poll, got "${triggerMode}"`);
+    const triggerUrl = env['TRIGGER_URL']?.trim() || null;
+    if (triggerMode === 'webhook' && (triggerUrl === null || !triggerUrl.startsWith('https://'))) {
+        throw new ConfigurationError('TRIGGER_URL must be the connector\'s https Function URL in webhook mode');
+    }
+    let stackScope: StackScope;
+    try {
+        stackScope = parseStackScope({
+            organizationalUnitIds: env['SCOPE_ORGANIZATIONAL_UNIT_IDS'],
+            accountIds: env['SCOPE_ACCOUNT_IDS'],
+            regions: env['SCOPE_REGIONS']
+        });
+    } catch (error) {
+        throw new ConfigurationError((error as Error).message);
+    }
+    return {
+        region: required(env, 'AWS_REGION'),
+        apiUrl: origin.origin,
+        producerCode: required(env, 'COMPLYTRAIN_PRODUCER_CODE'),
+        triggerMode,
+        triggerUrl: triggerMode === 'webhook' ? triggerUrl : null,
+        stackScope,
+        secretId: required(env, 'SECRET_ARN'),
+        stateTable: required(env, 'STATE_TABLE'),
+        scheduleGroup: required(env, 'SCHEDULE_GROUP'),
+        schedulerRoleArn: required(env, 'SCHEDULER_ROLE_ARN'),
+        recheckWaitSeconds: seconds(env, 'RECHECK_WAIT_SECONDS', 60, 3600)
+    };
+}
+
+export function receiverEnvironment(env: Env): ReceiverEnvironment {
+    return {
+        region: required(env, 'AWS_REGION'),
+        secretId: required(env, 'SECRET_ARN'),
+        stateTable: required(env, 'STATE_TABLE'),
+        workerFunctionArn: required(env, 'WORKER_FUNCTION_ARN')
+    };
+}
+
+/** The account and partition a function runs in, from its own ARN. */
+export function functionIdentity(functionArn: string): { partition: string; accountId: string; functionArn: string } {
+    const parts = functionArn.split(':');
+    const [arn, partition, service, , accountId, kind, name] = parts;
+    if (arn !== 'arn' || service !== 'lambda' || kind !== 'function' || !partition || !accountId || !/^\d{12}$/.test(accountId) || !name) {
+        throw new ConfigurationError(`Not a Lambda function ARN: ${functionArn}`);
+    }
+    // Without a version or alias qualifier, so a schedule invokes $LATEST as the stack deployed it.
+    return { partition, accountId, functionArn: parts.slice(0, 7).join(':') };
+}

@@ -1,0 +1,92 @@
+import { strict as assert } from 'node:assert';
+import { describe, it } from 'node:test';
+import { retryDelayMs } from '@complytrain/control-connector-core';
+import { CoreRetryStrategy } from '../src/aws-retry.ts';
+import { ConfigurationError, functionIdentity, receiverEnvironment, workerEnvironment } from '../src/environment.ts';
+import { atExpression } from '../src/wake-up.ts';
+
+const WORKER_ENV = {
+    AWS_REGION: 'eu-central-1',
+    COMPLYTRAIN_API_URL: 'https://acme.api.complytrain.net',
+    COMPLYTRAIN_PRODUCER_CODE: 'aws-prod',
+    TRIGGER_MODE: 'poll',
+    TRIGGER_URL: '',
+    SCOPE_ORGANIZATIONAL_UNIT_IDS: '',
+    SCOPE_ACCOUNT_IDS: '123456789012',
+    SCOPE_REGIONS: 'eu-central-1,eu-west-1',
+    SECRET_ARN: 'arn:aws:secretsmanager:eu-central-1:123456789012:secret:ComplyTrainConnectorSecret-a1b2c3',
+    STATE_TABLE: 'ComplyTrainControlConnector-StateTable-EXAMPLE',
+    SCHEDULE_GROUP: 'ComplyTrainControlConnector-ScheduleGroup-EXAMPLE',
+    SCHEDULER_ROLE_ARN: 'arn:aws:iam::123456789012:role/ComplyTrainControlConnector-SchedulerRole-EXAMPLE',
+    RECHECK_WAIT_SECONDS: '600'
+};
+
+describe('function configuration', () => {
+    it('reads the worker\'s environment as the template sets it', () => {
+        const env = workerEnvironment(WORKER_ENV);
+        assert.equal(env.apiUrl, 'https://acme.api.complytrain.net');
+        assert.equal(env.triggerMode, 'poll');
+        assert.equal(env.triggerUrl, null);
+        assert.deepEqual(env.stackScope, { organizationalUnitIds: [], accountIds: ['123456789012'], regions: ['eu-central-1', 'eu-west-1'] });
+        assert.equal(env.recheckWaitSeconds, 600);
+    });
+
+    it('needs the Function URL in webhook mode', () => {
+        assert.throws(() => workerEnvironment({ ...WORKER_ENV, TRIGGER_MODE: 'webhook' }), ConfigurationError);
+        const env = workerEnvironment({ ...WORKER_ENV, TRIGGER_MODE: 'webhook', TRIGGER_URL: 'https://abcdefg.lambda-url.eu-central-1.on.aws/' });
+        assert.equal(env.triggerUrl, 'https://abcdefg.lambda-url.eu-central-1.on.aws/');
+    });
+
+    it('refuses an API address that is not an https origin, and other broken values', () => {
+        for (const apiUrl of ['http://acme.api.complytrain.net', 'https://acme.api.complytrain.net/v1', 'not a url']) {
+            assert.throws(() => workerEnvironment({ ...WORKER_ENV, COMPLYTRAIN_API_URL: apiUrl }), ConfigurationError, apiUrl);
+        }
+        assert.throws(() => workerEnvironment({ ...WORKER_ENV, TRIGGER_MODE: 'push' }), ConfigurationError);
+        assert.throws(() => workerEnvironment({ ...WORKER_ENV, RECHECK_WAIT_SECONDS: '30' }), ConfigurationError);
+        assert.throws(() => workerEnvironment({ ...WORKER_ENV, SCOPE_ACCOUNT_IDS: 'prod' }), ConfigurationError);
+        assert.throws(() => workerEnvironment({ ...WORKER_ENV, SECRET_ARN: '' }), /SECRET_ARN is not set/);
+        assert.throws(() => receiverEnvironment({ AWS_REGION: 'eu-central-1' }), ConfigurationError);
+    });
+
+    it('takes the account and an unqualified function ARN from the function\'s own ARN', () => {
+        assert.deepEqual(functionIdentity('arn:aws:lambda:eu-central-1:123456789012:function:complytrain-worker-x:$LATEST'), {
+            partition: 'aws', accountId: '123456789012', functionArn: 'arn:aws:lambda:eu-central-1:123456789012:function:complytrain-worker-x'
+        });
+        assert.throws(() => functionIdentity('arn:aws:iam::123456789012:role/x'), ConfigurationError);
+    });
+
+    it('schedules a wake-up in whole seconds, never sooner than a minute ahead', () => {
+        const now = new Date('2026-12-11T12:00:00.000Z');
+        assert.equal(atExpression(new Date('2026-12-11T12:10:00.250Z'), now), 'at(2026-12-11T12:10:01)');
+        assert.equal(atExpression(new Date('2026-12-11T11:59:00.000Z'), now), 'at(2026-12-11T12:01:00)');
+    });
+});
+
+describe('AWS retries with the core\'s back-off', () => {
+    const policy = { maxAttempts: 4, baseDelayMs: 500, maxDelayMs: 30_000 };
+
+    it('waits as the core\'s policy says, and at least as long as AWS asks', async () => {
+        // Arrange
+        const strategy = new CoreRetryStrategy(policy, { random: () => 0.5 });
+        const first = await strategy.acquireInitialRetryToken('aws');
+
+        // Act
+        const second = await strategy.refreshRetryTokenForRetry(first, { errorType: 'THROTTLING' });
+        const third = await strategy.refreshRetryTokenForRetry(second, { errorType: 'TRANSIENT', retryAfterHint: new Date(Date.now() + 10_000) });
+
+        // Assert
+        assert.equal(second.getRetryCount(), 1);
+        assert.equal(second.getRetryDelay(), retryDelayMs(policy, 1, null, 0.5));
+        assert.ok(third.getRetryDelay() >= 9_000);
+    });
+
+    it('stops at the policy\'s attempts, on a client error and on an error that is an answer', async () => {
+        const strategy = new CoreRetryStrategy(policy, { final: ['LimitExceededException'] });
+        let token = await strategy.acquireInitialRetryToken('aws');
+        for (let i = 0; i < policy.maxAttempts - 1; i++) token = await strategy.refreshRetryTokenForRetry(token, { errorType: 'SERVER_ERROR' });
+        await assert.rejects(strategy.refreshRetryTokenForRetry(token, { errorType: 'SERVER_ERROR' }));
+        const fresh = await strategy.acquireInitialRetryToken('aws');
+        await assert.rejects(strategy.refreshRetryTokenForRetry(fresh, { errorType: 'CLIENT_ERROR' }));
+        await assert.rejects(strategy.refreshRetryTokenForRetry(fresh, { errorType: 'THROTTLING', error: { name: 'LimitExceededException' } }));
+    });
+});

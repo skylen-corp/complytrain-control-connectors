@@ -1,0 +1,32 @@
+{
+  "name": "@complytrain/control-connector-aws",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The ComplyTrain control connector for AWS: a Lambda that reads Security Hub CSPM control findings and reports them to ComplyTrain, installed with a CloudFormation template.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24.7.0"
+  },
+  "scripts": {
+    "prepare-core": "npm run build -w @complytrain/control-connector-core",
+    "typecheck": "npm run prepare-core && tsc -p tsconfig.json",
+    "test": "npm run prepare-core && node --test \"test/**/*.test.ts\"",
+    "build": "npm run prepare-core && node scripts/package-lambda.ts",
+    "lint:template": "cfn-lint template/connector.yaml",
+    "generate:catalogue": "node scripts/generate-catalogue.ts"
+  },
+  "dependencies": {
+    "@aws-sdk/client-config-service": "3.1189.0",
+    "@aws-sdk/client-dynamodb": "3.1189.0",
+    "@aws-sdk/client-lambda": "3.1189.0",
+    "@aws-sdk/client-organizations": "3.1189.0",
+    "@aws-sdk/client-scheduler": "3.1189.0",
+    "@aws-sdk/client-secrets-manager": "3.1189.0",
+    "@aws-sdk/client-securityhub": "3.1189.0",
+    "@complytrain/control-connector-core": "0.2.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

@@ -1,0 +1,13 @@
+{
+   "RequestType" : "Create",
+   "RequestId" : "unique-request-id",
+   "StackId" : "arn:aws:cloudformation:us-west-2:123456789012:stack/mystack/id",
+   "ResponseURL" : "pre-signed-url-for-create-response",
+   "ResourceType" : "Custom::MyCustomResourceType",
+   "LogicalResourceId" : "resource-logical-id",
+   "ResourceProperties" : {
+      "key1" : "string",
+      "key2" : [ "list" ],
+      "key3" : { "key4" : "map" }
+   }
+}

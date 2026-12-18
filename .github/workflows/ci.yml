@@ -9,8 +9,8 @@ permissions:
   contents: read
 
 jobs:
-  core:
-    name: Core (typecheck, test, build, pack)
+  packages:
+    name: Core and AWS connector (typecheck, test, build, pack)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -28,3 +28,22 @@ jobs:
       - name: Package contents
         working-directory: core
         run: npm pack --dry-run
+      - name: AWS Lambda bundle
+        run: unzip -l aws/dist/connector-lambda.zip
+
+  aws-template:
+    name: AWS template (cfn-lint)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # cfn-lint checks the template against the CloudFormation resource specification it ships
+      # with; it needs no AWS account or credentials. Pinned: a new release can add rules.
+      - name: Install cfn-lint
+        run: |
+          python3 -m venv "$RUNNER_TEMP/cfn-lint"
+          "$RUNNER_TEMP/cfn-lint/bin/pip" install --quiet cfn-lint==1.63.0
+      - name: Lint the template
+        run: '"$RUNNER_TEMP/cfn-lint/bin/cfn-lint" aws/template/connector.yaml'
