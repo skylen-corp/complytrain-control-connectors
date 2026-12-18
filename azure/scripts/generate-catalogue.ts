@@ -16,7 +16,11 @@
  * The control code is "AZ-" and the assessment key (AZ-21300918-…), so it
  * cannot collide with another pack's or a tenant's own codes. Only built-in,
  * generally available recommendations are routed: custom ones belong to one
- * tenant, and preview ones may still change or be withdrawn. Where the
+ * tenant, and preview ones may still change or be withdrawn. Recommendations
+ * Defender for Cloud makes about other clouds and code platforms (cloudProviders
+ * AWS, GCP, GitHub, AzureDevOps, GitLab) are left out: the connector counts Azure
+ * resources only, so their controls could never be assessed. A recommendation
+ * without cloudProviders predates multicloud and is Azure's. Where the
  * recommendation is computed from a built-in Azure Policy definition, the
  * route reads that definition's compliance too: Azure Policy can be asked to
  * evaluate again, Defender for Cloud cannot. A route is narrowed by whichever
@@ -43,7 +47,7 @@ export interface GeneratedRoute {
 }
 
 interface MetadataPage {
-    value?: Array<{ name?: string; properties?: { assessmentType?: string; preview?: boolean; policyDefinitionId?: string } }>;
+    value?: Array<{ name?: string; properties?: { assessmentType?: string; preview?: boolean; policyDefinitionId?: string; cloudProviders?: string[] } }>;
     nextLink?: string | null;
 }
 
@@ -56,6 +60,8 @@ export function routesFrom(pages: unknown[]): GeneratedRoute[] {
             const key = metadata.name?.toLowerCase();
             if (!key || !KEY.test(key)) continue;
             if (metadata.properties?.assessmentType !== 'BuiltIn' || metadata.properties.preview === true) continue;
+            const clouds = metadata.properties.cloudProviders;
+            if (Array.isArray(clouds) && !clouds.includes('Azure')) continue;
             const policy = BUILT_IN_POLICY.exec(metadata.properties.policyDefinitionId ?? '')?.[1]?.toLowerCase();
             routes.set(key, {
                 controlCode: `AZ-${key}`,

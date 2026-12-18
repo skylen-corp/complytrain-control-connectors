@@ -86,6 +86,39 @@ variable "project_ids" {
   }
 }
 
+variable "scc_activation" {
+  description = "How Security Command Center is activated where the connector reads: organization or project. Required when only project_ids is given; an install that names organization_id or folder_ids reads an organization-level activation, so leave it out or set organization there. Some detectors exist only for an organization-level activation, and the connector reports their controls as not assessed under a project-level one."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.scc_activation == null || contains(["organization", "project"], coalesce(var.scc_activation, "organization"))
+    error_message = "scc_activation must be organization or project."
+  }
+
+  validation {
+    condition     = var.scc_activation != null || var.organization_id != null || length(var.folder_ids) > 0
+    error_message = "Set scc_activation to organization or project: with only project_ids, the connector cannot tell how Security Command Center is activated, and some detectors exist only for an organization-level activation."
+  }
+
+  validation {
+    condition     = var.scc_activation != "project" || (var.organization_id == null && length(var.folder_ids) == 0)
+    error_message = "scc_activation = \"project\" cannot be used with organization_id or folder_ids: a project-level activation has no organisation or folder scope."
+  }
+}
+
+variable "parent_has_standard_legacy" {
+  description = "With scc_activation = project: whether the projects' parent organisation has the Security Command Center Standard-legacy tier. Google reports some detectors for project-level Premium activations only then, and no API says which tier the organisation has, so the connector reports those controls as not assessed unless this is true."
+  type        = bool
+  default     = false
+  nullable    = false
+
+  validation {
+    condition     = !var.parent_has_standard_legacy || var.scc_activation == "project"
+    error_message = "parent_has_standard_legacy applies only with scc_activation = \"project\"."
+  }
+}
+
 variable "project_id" {
   description = "The host project: the connector's job, service, secret, Firestore database and service accounts are created here, and its APIs are enabled here."
   type        = string

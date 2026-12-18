@@ -79,7 +79,7 @@ resource "google_cloud_run_v2_job" "worker" {
         }
         env {
           name  = "SCOPE_ORGANIZATION_ID"
-          value = coalesce(var.organization_id, "")
+          value = var.organization_id == null ? "" : var.organization_id
         }
         env {
           name  = "SCOPE_FOLDER_IDS"
@@ -88,6 +88,14 @@ resource "google_cloud_run_v2_job" "worker" {
         env {
           name  = "SCOPE_PROJECT_IDS"
           value = join(",", var.project_ids)
+        }
+        env {
+          name  = "SCC_ACTIVATION"
+          value = local.scc_activation
+        }
+        env {
+          name  = "PARENT_HAS_STANDARD_LEGACY"
+          value = tostring(var.parent_has_standard_legacy)
         }
         env {
           name  = "HOST_PROJECT_ID"

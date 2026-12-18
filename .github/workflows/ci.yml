@@ -104,6 +104,8 @@ jobs:
         run: |
           docker run --rm -v "$PWD/gcp/terraform":/w -w /w hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f init -backend=false -input=false
           docker run --rm -v "$PWD/gcp/terraform":/w -w /w hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f validate
+      - name: terraform test
+        run: docker run --rm --network none -v "$PWD/gcp/terraform":/w -w /w hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f test
       - name: tflint
         env:
           GITHUB_TOKEN: ${{ github.token }}
