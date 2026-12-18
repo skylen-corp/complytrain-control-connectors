@@ -74,6 +74,19 @@ describe('the catalogue generator', () => {
         assert.equal(keys.includes('ca039e75-a276-4175-aebc-bcd41e4b14b7'), false);
     });
 
+    it('leaves out recommendations about other clouds and code platforms, keeping Azure and those without cloudProviders', () => {
+        const [first] = documented['value'] as Array<{ name: string; properties: Record<string, unknown> }>;
+        const entry = (name: string, cloudProviders?: string[]) => ({ ...first!, name, properties: { ...first!.properties, ...(cloudProviders ? { cloudProviders } : {}) } });
+        const routes = routesFrom([{ value: [
+            entry('00000000-0000-0000-0000-000000000001', ['AWS']),
+            entry('00000000-0000-0000-0000-000000000002', ['GCP']),
+            entry('00000000-0000-0000-0000-000000000003', ['GitHub']),
+            entry('00000000-0000-0000-0000-000000000004', ['Azure']),
+            entry('00000000-0000-0000-0000-000000000005')
+        ] }]);
+        assert.deepEqual(routes.map(r => r.checks[0]?.checkId), ['00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000005']);
+    });
+
     it('routes to Defender for Cloud alone when the recommendation has no built-in policy definition', () => {
         const [first] = documented['value'] as Array<{ name: string; properties: Record<string, unknown> }>;
         const custom = { ...first!, properties: { ...first!.properties, policyDefinitionId: '/providers/Microsoft.Management/managementGroups/mg/providers/Microsoft.Authorization/policyDefinitions/26a828e1-e88f-464e-bbb3-c134a282b9de' } };
