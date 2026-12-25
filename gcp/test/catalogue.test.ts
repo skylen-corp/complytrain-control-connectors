@@ -25,13 +25,13 @@ describe('shipped catalogue', () => {
             assert.equal(route.checks.length, 1);
             assert.equal(check?.engine, 'security-command-center');
             assert.ok(engine.supports(check?.checkId ?? ''), check?.checkId);
-            assert.equal(route.controlCode, `GCP-${check?.checkId}`);
+            assert.equal(route.implementationCode, `GCP-${check?.checkId}`);
             assert.deepEqual(route.targetKinds, ['gcp']);
             assert.deepEqual(route.scopeDimensions, []);
             assert.deepEqual(route.optionalDimensions, ['gcp_folder', 'gcp_project']);
             assert.ok(catalogue.counting.get(check?.checkId ?? '')?.types.length, `${check?.checkId} names the assets it examines`);
         }
-        assert.equal(new Set(catalogue.routes.map(r => r.controlCode)).size, catalogue.routes.length);
+        assert.equal(new Set(catalogue.routes.map(r => r.implementationCode)).size, catalogue.routes.length);
         assert.equal(catalogue.counting.size, catalogue.routes.length);
     });
 
@@ -98,7 +98,7 @@ describe('shipped catalogue', () => {
 
     it('holds the detectors of the documented examples the tests replay', () => {
         // Act
-        const codes = new Set(loadCatalogue().routes.map(r => r.controlCode));
+        const codes = new Set(loadCatalogue().routes.map(r => r.implementationCode));
 
         // Assert
         for (const code of ['GCP-API_KEY_APIS_UNRESTRICTED', 'GCP-OPEN_FIREWALL', 'GCP-ADMIN_SERVICE_ACCOUNT', 'GCP-ALLOYDB_AUTO_BACKUP_DISABLED']) {
@@ -111,7 +111,7 @@ describe('shipped catalogue', () => {
         const withAssets = (assets: unknown) => ({
             schemaVersion: 1,
             pack: { code: 'gcp-security-controls', version: '1.0.0' },
-            routes: [{ controlCode: 'GCP-X', checks: [{ engine: 'security-command-center', checkId: 'X', availability: 'any_activation', ...(assets === undefined ? {} : { assets }) }], targetKinds: ['gcp'], scopeDimensions: [] }]
+            routes: [{ implementationCode: 'GCP-X', checks: [{ engine: 'security-command-center', checkId: 'X', availability: 'any_activation', ...(assets === undefined ? {} : { assets }) }], targetKinds: ['gcp'], scopeDimensions: [] }]
         });
 
         // Act / Assert
@@ -153,7 +153,7 @@ describe('shipped catalogue', () => {
             schemaVersion: 1,
             pack: { code: 'gcp-security-controls', version: '1.0.0' },
             routes: [{
-                controlCode: 'GCP-X', targetKinds: ['gcp'], scopeDimensions: [],
+                implementationCode: 'GCP-X', targetKinds: ['gcp'], scopeDimensions: [],
                 checks: [{ engine: 'security-command-center', checkId: 'X', assets: { types: ['compute.googleapis.com/Firewall'], counting: 'exact' }, ...(availability === undefined ? {} : { availability }) }]
             }]
         });
@@ -170,7 +170,7 @@ describe('shipped catalogue', () => {
         assert.throws(() => loadCatalogue({
             schemaVersion: 1,
             pack: { code: 'gcp-security-controls', version: '1.0.0' },
-            routes: [{ controlCode: 'GCP-X', checks: [{ engine: 'security-hub', checkId: 'S3.1', availability: 'any_activation', assets: { types: ['compute.googleapis.com/Firewall'], counting: 'exact' } }], targetKinds: ['gcp'], scopeDimensions: [] }]
+            routes: [{ implementationCode: 'GCP-X', checks: [{ engine: 'security-hub', checkId: 'S3.1', availability: 'any_activation', assets: { types: ['compute.googleapis.com/Firewall'], counting: 'exact' } }], targetKinds: ['gcp'], scopeDimensions: [] }]
         }));
     });
 });

@@ -96,16 +96,16 @@ function utcDate(at: Date): string {
 }
 
 function plan(item: WorkItem, catalogue: RoutingCatalogue, engines: Map<string, CheckEngine>): Plan {
-    const route = findRoute(catalogue, item.controlCode);
+    const route = findRoute(catalogue, item.implementationCode);
     if (!route) {
-        return { item, unroutable: `This connector release (pack ${catalogue.pack.code} ${catalogue.pack.version}) has no route for control ${item.controlCode}.` };
+        return { item, unroutable: `This connector release (pack ${catalogue.pack.code} ${catalogue.pack.version}) has no route for implementation ${item.implementationCode} of control ${item.controlCode}.` };
     }
     if (item.targetKind === null || !route.targetKinds.includes(item.targetKind)) {
-        return { item, unroutable: `Control ${item.controlCode} is evaluated on targets of kind ${route.targetKinds.join(' or ')}, and this binding's target is ${item.targetKind ?? 'not set'}.` };
+        return { item, unroutable: `Implementation ${item.implementationCode} is evaluated on targets of kind ${route.targetKinds.join(' or ')}, and this binding's target is ${item.targetKind ?? 'not set'}.` };
     }
     const missing = route.scopeDimensions.filter(d => !item.targetDimensions[d]);
     if (missing.length > 0) {
-        return { item, unroutable: `Target ${item.targetCode ?? '(none)'} has no ${missing.join(', ')} dimension, which control ${item.controlCode} is scoped by.` };
+        return { item, unroutable: `Target ${item.targetCode ?? '(none)'} has no ${missing.join(', ')} dimension, which implementation ${item.implementationCode} is scoped by.` };
     }
     for (const check of route.checks) {
         if (!engines.get(check.engine)?.supports(check.checkId)) {
@@ -223,7 +223,7 @@ export async function runWork(connector: Connector, options: RunOptions = {}): P
         } catch (error) {
             // The source could not be asked; what it already has is still worth reporting.
             log.warn('Requesting a fresh evaluation failed; reporting the current result', {
-                recheckRequestId: item.recheckRequestId, controlCode: item.controlCode, error: (error as Error).message
+                recheckRequestId: item.recheckRequestId, controlCode: item.controlCode, implementationCode: item.implementationCode, error: (error as Error).message
             });
         }
         const latest = new Date(Date.parse(item.expiresAt) - RECHECK_EXPIRY_MARGIN_MS);
@@ -257,10 +257,10 @@ export async function runWork(connector: Connector, options: RunOptions = {}): P
                     ...answering(item),
                     conclusion: `Not assessed. ${p.unroutable}`
                 }, call);
-                log.warn('Reported as not assessed', { bindingId: item.bindingId, controlCode: item.controlCode, reason: p.unroutable });
+                log.warn('Reported as not assessed', { bindingId: item.bindingId, controlCode: item.controlCode, implementationCode: item.implementationCode, reason: p.unroutable });
                 outcomes.push({ status: 'not_assessed', item, reason: p.unroutable, result });
             } catch (error) {
-                log.error('Reporting failed', { bindingId: item.bindingId, controlCode: item.controlCode, error: (error as Error).message });
+                log.error('Reporting failed', { bindingId: item.bindingId, controlCode: item.controlCode, implementationCode: item.implementationCode, error: (error as Error).message });
                 outcomes.push({ status: 'failed', item, error: (error as Error).message });
             }
             continue;
@@ -289,7 +289,7 @@ export async function runWork(connector: Connector, options: RunOptions = {}): P
                 ...(conclusion !== null ? { conclusion } : {})
             }, call);
             log.info('Reported', {
-                bindingId: item.bindingId, controlCode: item.controlCode, outcome: result.outcome,
+                bindingId: item.bindingId, controlCode: item.controlCode, implementationCode: item.implementationCode, outcome: result.outcome,
                 examined: combined.examined, passed: combined.passed, reportId: result.reportId
             });
             outcomes.push(conclusion !== null
@@ -297,7 +297,7 @@ export async function runWork(connector: Connector, options: RunOptions = {}): P
                 : { status: 'reported', item, result });
         } catch (error) {
             log.error('Evaluating or reporting failed; the item stays open for the next run', {
-                bindingId: item.bindingId, controlCode: item.controlCode, error: (error as Error).message
+                bindingId: item.bindingId, controlCode: item.controlCode, implementationCode: item.implementationCode, error: (error as Error).message
             });
             outcomes.push({ status: 'failed', item, error: (error as Error).message });
         }

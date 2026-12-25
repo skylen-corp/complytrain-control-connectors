@@ -44,7 +44,7 @@ const sorted = [...ids].sort((a, b) => {
     return pa.toLowerCase().localeCompare(pb.toLowerCase()) || Number(na) - Number(nb);
 });
 const route = (id: string) => JSON.stringify({
-    controlCode: `AWS-${id}`,
+    implementationCode: `AWS-${id}`,
     checks: [{ engine: 'security-hub', checkId: id }],
     targetKinds: ['aws'],
     scopeDimensions: [],

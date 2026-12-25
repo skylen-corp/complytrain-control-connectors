@@ -17,8 +17,8 @@ export const TEST_CATALOGUE = loadCatalogue({
     schemaVersion: 1,
     pack: { code: 'aws-security-controls', version: '1.0.0' },
     routes: [
-        { controlCode: 'AWS-CLOUDTRAIL-2', checks: [{ engine: 'security-hub', checkId: 'CloudTrail.2' }], targetKinds: ['aws'], scopeDimensions: ['aws_account'] },
-        { controlCode: 'AWS-IAM-4', checks: [{ engine: 'security-hub', checkId: 'IAM.4' }], targetKinds: ['aws'], scopeDimensions: [] }
+        { implementationCode: 'AWS-CLOUDTRAIL-2', checks: [{ engine: 'security-hub', checkId: 'CloudTrail.2' }], targetKinds: ['aws'], scopeDimensions: ['aws_account'] },
+        { implementationCode: 'AWS-IAM-4', checks: [{ engine: 'security-hub', checkId: 'IAM.4' }], targetKinds: ['aws'], scopeDimensions: [] }
     ]
 });
 
@@ -69,7 +69,7 @@ export function enrolled(overrides: Partial<EnrolledCredentials> = {}): string {
 const base = {
     controlName: 'CloudTrail should have encryption at-rest enabled',
     objective: null,
-    implementationCode: 'aws-security-hub',
+    controlCode: 'CLOUD-AUDIT-LOG-ENCRYPTION',
     implementationName: 'Security Hub CSPM',
     scheduleType: 'daily',
     targetCode: 'aws-prod-account',
@@ -77,13 +77,13 @@ const base = {
     targetKind: 'aws'
 };
 
-export function occurrence(controlCode: string, dimensions: Record<string, string>): OccurrenceWorkItem {
-    return { ...base, bindingId: randomUUID(), controlCode, targetDimensions: dimensions, kind: 'occurrence', occurrenceId: randomUUID(), scheduledDate: new Date().toISOString().slice(0, 10), daysOpen: 0 };
+export function occurrence(implementationCode: string, dimensions: Record<string, string>): OccurrenceWorkItem {
+    return { ...base, bindingId: randomUUID(), implementationCode, targetDimensions: dimensions, kind: 'occurrence', occurrenceId: randomUUID(), scheduledDate: new Date().toISOString().slice(0, 10), daysOpen: 0 };
 }
 
-export function recheck(controlCode: string, dimensions: Record<string, string>, expiresInMs = 3_600_000): RecheckWorkItem {
+export function recheck(implementationCode: string, dimensions: Record<string, string>, expiresInMs = 3_600_000): RecheckWorkItem {
     return {
-        ...base, bindingId: randomUUID(), controlCode, targetDimensions: dimensions, kind: 'recheck', recheckRequestId: randomUUID(),
+        ...base, bindingId: randomUUID(), implementationCode, targetDimensions: dimensions, kind: 'recheck', recheckRequestId: randomUUID(),
         requestedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + expiresInMs).toISOString()
     };
 }

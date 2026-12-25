@@ -1,12 +1,16 @@
 /**
- * The routing catalogue: which engine and checks answer a ComplyTrain control,
- * and which target dimensions scope them. It is versioned with the control
- * pack and shipped in each connector release.
+ * The routing catalogue: which engine and checks answer a ComplyTrain
+ * implementation (a control's recipe for one service check), and which target
+ * dimensions scope them. It is versioned with the control pack and shipped in
+ * each connector release.
  *
- * Control codes belong to ComplyTrain, never to an engine. Replacing a
- * Security Hub check with a connector's own check changes a route here and
- * nothing in ComplyTrain: the tenant's control, its history, bindings and
- * requirement mappings stay as they are.
+ * A route is keyed by the implementation code, never by the control code: one
+ * cloud-neutral control has a recipe per cloud and service check, and the work
+ * item names the recipe it was scheduled from. Implementation codes belong to
+ * ComplyTrain, never to an engine. Replacing a Security Hub check with a
+ * connector's own check changes a route here and nothing in ComplyTrain: the
+ * tenant's control, its history, bindings and requirement mappings stay as
+ * they are.
  */
 
 export const CATALOGUE_SCHEMA_VERSION = 1;
@@ -17,7 +21,8 @@ export interface CheckRoute {
 }
 
 export interface ControlRoute {
-    controlCode: string;
+    /** The implementation (recipe) code this route answers, e.g. `AWS-S3.1`. */
+    implementationCode: string;
     /** All of them are read; a resource passes only if it passes every one that examined it. */
     checks: CheckRoute[];
     /** Target kinds the route applies to, e.g. `aws`. */
@@ -82,10 +87,12 @@ export function parseRoutingCatalogue(json: unknown, engineNames: readonly strin
     const parsed = routes.map((route, index): ControlRoute => {
         const at = `routes[${index}]`;
         if (!isRecord(route)) throw new CatalogueError(`${at} must be an object`);
-        const controlCode = route['controlCode'];
-        if (typeof controlCode !== 'string' || !CODE.test(controlCode)) throw new CatalogueError(`${at}.controlCode is not a code`);
-        if (seen.has(controlCode)) throw new CatalogueError(`${at}: control ${controlCode} is routed twice`);
-        seen.add(controlCode);
+        const implementationCode = route['implementationCode'];
+        if (typeof implementationCode !== 'string' || !CODE.test(implementationCode)) {
+            throw new CatalogueError(`${at}.implementationCode is not a code`);
+        }
+        if (seen.has(implementationCode)) throw new CatalogueError(`${at}: implementation ${implementationCode} is routed twice`);
+        seen.add(implementationCode);
 
         const checks = route['checks'];
         if (!Array.isArray(checks) || checks.length === 0) throw new CatalogueError(`${at}.checks must list at least one check`);
@@ -110,7 +117,7 @@ export function parseRoutingCatalogue(json: unknown, engineNames: readonly strin
             throw new CatalogueError(`${at}: a dimension cannot be both required (scopeDimensions) and optional`);
         }
         return {
-            controlCode,
+            implementationCode,
             checks: parsedChecks,
             targetKinds: stringList(route['targetKinds'], `${at}.targetKinds`, 1),
             scopeDimensions,
@@ -121,6 +128,6 @@ export function parseRoutingCatalogue(json: unknown, engineNames: readonly strin
     return { schemaVersion: CATALOGUE_SCHEMA_VERSION, pack: { code: pack['code'], version: pack['version'] }, routes: parsed };
 }
 
-export function findRoute(catalogue: RoutingCatalogue, controlCode: string): ControlRoute | null {
-    return catalogue.routes.find(route => route.controlCode === controlCode) ?? null;
+export function findRoute(catalogue: RoutingCatalogue, implementationCode: string): ControlRoute | null {
+    return catalogue.routes.find(route => route.implementationCode === implementationCode) ?? null;
 }

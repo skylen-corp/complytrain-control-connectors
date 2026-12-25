@@ -25,20 +25,20 @@ describe('the shipped routing catalogue', () => {
         assert.equal(catalogue.pack.code, 'azure-security-controls');
         assert.ok(catalogue.routes.length >= MINIMUM_ROUTES, `${catalogue.routes.length} routes`);
         for (const route of catalogue.routes) {
-            for (const check of route.checks) assert.ok(engines.get(check.engine)?.supports(check.checkId), `${route.controlCode} → ${check.engine} ${check.checkId}`);
+            for (const check of route.checks) assert.ok(engines.get(check.engine)?.supports(check.checkId), `${route.implementationCode} → ${check.engine} ${check.checkId}`);
         }
     });
 
     it('gives each recommendation its own ComplyTrain control, AZ- prefixed, narrowed by whatever the target names', () => {
         for (const route of catalogue.routes) {
-            assert.equal(route.controlCode, `AZ-${route.checks[0]?.checkId}`);
+            assert.equal(route.implementationCode, `AZ-${route.checks[0]?.checkId}`);
             assert.equal(route.checks[0]?.engine, 'defender-for-cloud');
-            assert.ok(route.checks.slice(1).every(c => c.engine === 'azure-policy'), route.controlCode);
+            assert.ok(route.checks.slice(1).every(c => c.engine === 'azure-policy'), route.implementationCode);
             assert.deepEqual(route.targetKinds, ['azure']);
             assert.deepEqual(route.scopeDimensions, []);
             assert.deepEqual(route.optionalDimensions, ['azure_management_group', 'azure_subscription']);
         }
-        assert.equal(new Set(catalogue.routes.map(r => r.controlCode)).size, catalogue.routes.length);
+        assert.equal(new Set(catalogue.routes.map(r => r.implementationCode)).size, catalogue.routes.length);
     });
 
     it('records where its recommendations came from and when, exactly as the generator writes it', () => {
@@ -56,7 +56,7 @@ describe('the catalogue generator', () => {
 
     it('routes a built-in recommendation to Defender for Cloud and to the Azure Policy definition it is computed from', () => {
         assert.deepEqual(routesFrom([documented]), [{
-            controlCode: 'AZ-21300918-b2e3-0346-785f-c77ff57d243b',
+            implementationCode: 'AZ-21300918-b2e3-0346-785f-c77ff57d243b',
             checks: [
                 { engine: 'defender-for-cloud', checkId: '21300918-b2e3-0346-785f-c77ff57d243b' },
                 { engine: 'azure-policy', checkId: '26a828e1-e88f-464e-bbb3-c134a282b9de' }

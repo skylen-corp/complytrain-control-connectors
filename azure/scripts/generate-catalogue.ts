@@ -39,7 +39,7 @@ const BUILT_IN_POLICY = /^\/providers\/Microsoft\.Authorization\/policyDefinitio
 export const MINIMUM_ROUTES = 100;
 
 export interface GeneratedRoute {
-    controlCode: string;
+    implementationCode: string;
     checks: Array<{ engine: string; checkId: string }>;
     targetKinds: string[];
     scopeDimensions: string[];
@@ -64,7 +64,7 @@ export function routesFrom(pages: unknown[]): GeneratedRoute[] {
             if (Array.isArray(clouds) && !clouds.includes('Azure')) continue;
             const policy = BUILT_IN_POLICY.exec(metadata.properties.policyDefinitionId ?? '')?.[1]?.toLowerCase();
             routes.set(key, {
-                controlCode: `AZ-${key}`,
+                implementationCode: `AZ-${key}`,
                 checks: [
                     { engine: 'defender-for-cloud', checkId: key },
                     ...(policy ? [{ engine: 'azure-policy', checkId: policy }] : [])
@@ -75,7 +75,7 @@ export function routesFrom(pages: unknown[]): GeneratedRoute[] {
             });
         }
     }
-    return [...routes.values()].sort((a, b) => a.controlCode.localeCompare(b.controlCode));
+    return [...routes.values()].sort((a, b) => a.implementationCode.localeCompare(b.implementationCode));
 }
 
 export function catalogueText(routes: GeneratedRoute[], retrieved: string): string {

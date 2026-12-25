@@ -19,20 +19,20 @@ describe('the shipped routing catalogue', () => {
         assert.equal(catalogue.pack.code, 'aws-security-controls');
         assert.ok(catalogue.routes.length > 500);
         for (const route of catalogue.routes) {
-            for (const check of route.checks) assert.ok(engine.supports(check.checkId), `${route.controlCode} → ${check.checkId}`);
+            for (const check of route.checks) assert.ok(engine.supports(check.checkId), `${route.implementationCode} → ${check.checkId}`);
         }
     });
 
     it('gives each Security Hub control its own ComplyTrain control, AWS- prefixed, narrowed by whatever the target names', () => {
-        const route = catalogue.routes.find(r => r.controlCode === 'AWS-CloudTrail.2');
+        const route = catalogue.routes.find(r => r.implementationCode === 'AWS-CloudTrail.2');
         assert.deepEqual(route, {
-            controlCode: 'AWS-CloudTrail.2',
+            implementationCode: 'AWS-CloudTrail.2',
             checks: [{ engine: 'security-hub', checkId: 'CloudTrail.2' }],
             targetKinds: ['aws'],
             scopeDimensions: [],
             optionalDimensions: ['aws_account', 'aws_ou', 'region']
         });
-        for (const r of catalogue.routes) assert.equal(r.controlCode, `AWS-${r.checks[0]?.checkId}`);
+        for (const r of catalogue.routes) assert.equal(r.implementationCode, `AWS-${r.checks[0]?.checkId}`);
         assert.equal(new Set(catalogue.routes.flatMap(r => r.checks.map(c => c.checkId))).size, catalogue.routes.length);
     });
 

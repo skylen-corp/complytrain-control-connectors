@@ -286,7 +286,7 @@ describe('worker: re-evaluate now', () => {
                 .reply('GetItem', dynamo.noItem())
                 .reply('GetFindings', findingsPage([finding('01-securityhub-control-passed-consolidated-iam4.json')]))
                 .reply('DeleteItem', dynamo.deleted());
-            const route = { controlCode: 'AWS-IAM-4', checks: [{ engine: 'security-hub', checkId: 'IAM.4' }], targetKinds: ['aws'], scopeDimensions: ['aws_account'] };
+            const route = { implementationCode: 'AWS-IAM-4', checks: [{ engine: 'security-hub', checkId: 'IAM.4' }], targetKinds: ['aws'], scopeDimensions: ['aws_account'] };
             const deps = workerDeps(handler, standIn.url);
             deps.catalogue = { ...deps.catalogue, routes: [route] };
 
