@@ -43,7 +43,7 @@ aws/     the AWS connector: a Security Hub CSPM check engine, two Lambda
 
 Setup, permissions and behaviour of each connector are in its own README: [AWS](aws/README.md).
 
-The **routing catalogue** maps each ComplyTrain control to the provider checks that answer it. Control codes belong to ComplyTrain: when a provider check is replaced, only the catalogue changes, never your controls, their history or their mappings.
+The **routing catalogue** maps each ComplyTrain implementation to the provider checks that answer it. A ComplyTrain control states a cloud-neutral objective and has one implementation (recipe) per cloud and service check; the work ComplyTrain hands a connector names the implementation it was scheduled from, and the connector routes on that code, never on the control's. Implementation codes belong to ComplyTrain: when a provider check is replaced, only the catalogue changes, never your controls, their history or their mappings.
 
 ## Releases
 

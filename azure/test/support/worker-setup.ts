@@ -23,11 +23,11 @@ export const TEST_CATALOGUE = loadCatalogue({
     pack: { code: 'azure-security-controls', version: '1.0.0' },
     routes: [
         {
-            controlCode: `AZ-${ASSESSMENT_KEY}`, checks: [{ engine: 'defender-for-cloud', checkId: ASSESSMENT_KEY }],
+            implementationCode: `AZ-${ASSESSMENT_KEY}`, checks: [{ engine: 'defender-for-cloud', checkId: ASSESSMENT_KEY }],
             targetKinds: ['azure'], scopeDimensions: [], optionalDimensions: ['azure_management_group', 'azure_subscription']
         },
         {
-            controlCode: 'AZ-POLICY-BACKED', checks: [{ engine: 'defender-for-cloud', checkId: ASSESSMENT_KEY }, { engine: 'azure-policy', checkId: POLICY_DEFINITION }],
+            implementationCode: 'AZ-POLICY-BACKED', checks: [{ engine: 'defender-for-cloud', checkId: ASSESSMENT_KEY }, { engine: 'azure-policy', checkId: POLICY_DEFINITION }],
             targetKinds: ['azure'], scopeDimensions: [], optionalDimensions: ['azure_management_group', 'azure_subscription']
         }
     ]
@@ -85,7 +85,7 @@ export function enrolled(overrides: Partial<EnrolledCredentials> = {}, token = E
 const base = {
     controlName: 'Install endpoint protection solution on virtual machine scale sets',
     objective: null,
-    implementationCode: 'azure-defender-for-cloud',
+    controlCode: 'CLOUD-ENDPOINT-PROTECTION',
     implementationName: 'Defender for Cloud',
     scheduleType: 'daily',
     targetCode: 'azure-production',
@@ -93,13 +93,13 @@ const base = {
     targetKind: 'azure'
 };
 
-export function occurrence(controlCode: string, dimensions: Record<string, string>): OccurrenceWorkItem {
-    return { ...base, bindingId: randomUUID(), controlCode, targetDimensions: dimensions, kind: 'occurrence', occurrenceId: randomUUID(), scheduledDate: new Date().toISOString().slice(0, 10), daysOpen: 0 };
+export function occurrence(implementationCode: string, dimensions: Record<string, string>): OccurrenceWorkItem {
+    return { ...base, bindingId: randomUUID(), implementationCode, targetDimensions: dimensions, kind: 'occurrence', occurrenceId: randomUUID(), scheduledDate: new Date().toISOString().slice(0, 10), daysOpen: 0 };
 }
 
-export function recheck(controlCode: string, dimensions: Record<string, string>, expiresInMs = 3_600_000): RecheckWorkItem {
+export function recheck(implementationCode: string, dimensions: Record<string, string>, expiresInMs = 3_600_000): RecheckWorkItem {
     return {
-        ...base, bindingId: randomUUID(), controlCode, targetDimensions: dimensions, kind: 'recheck', recheckRequestId: randomUUID(),
+        ...base, bindingId: randomUUID(), implementationCode, targetDimensions: dimensions, kind: 'recheck', recheckRequestId: randomUUID(),
         requestedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + expiresInMs).toISOString()
     };
 }

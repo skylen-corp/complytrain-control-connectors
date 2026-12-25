@@ -20,7 +20,7 @@ export const TEST_CATALOGUE = loadCatalogue({
     schemaVersion: 1,
     pack: { code: 'gcp-security-controls', version: '1.0.0' },
     routes: ['API_KEY_APIS_UNRESTRICTED', 'OPEN_FIREWALL', 'ADMIN_SERVICE_ACCOUNT', 'ALLOYDB_AUTO_BACKUP_DISABLED'].map(category => ({
-        controlCode: `GCP-${category}`,
+        implementationCode: `GCP-${category}`,
         checks: [{ engine: 'security-command-center', checkId: category, availability: SHIPPED.availability.get(category), assets: SHIPPED.counting.get(category) }],
         targetKinds: ['gcp'],
         scopeDimensions: [],
@@ -82,7 +82,7 @@ export function enrolled(overrides: Partial<EnrolledCredentials> = {}): string {
 const base = {
     controlName: 'API keys should be restricted to the APIs the application needs',
     objective: null,
-    implementationCode: 'gcp-security-command-center',
+    controlCode: 'CLOUD-API-KEY-RESTRICTION',
     implementationName: 'Security Command Center',
     scheduleType: 'daily',
     targetCode: 'gcp-organisation',
@@ -90,13 +90,13 @@ const base = {
     targetKind: 'gcp'
 };
 
-export function occurrence(controlCode: string, dimensions: Record<string, string>): OccurrenceWorkItem {
-    return { ...base, bindingId: randomUUID(), controlCode, targetDimensions: dimensions, kind: 'occurrence', occurrenceId: randomUUID(), scheduledDate: new Date().toISOString().slice(0, 10), daysOpen: 0 };
+export function occurrence(implementationCode: string, dimensions: Record<string, string>): OccurrenceWorkItem {
+    return { ...base, bindingId: randomUUID(), implementationCode, targetDimensions: dimensions, kind: 'occurrence', occurrenceId: randomUUID(), scheduledDate: new Date().toISOString().slice(0, 10), daysOpen: 0 };
 }
 
-export function recheck(controlCode: string, dimensions: Record<string, string>, expiresInMs = 3_600_000): RecheckWorkItem {
+export function recheck(implementationCode: string, dimensions: Record<string, string>, expiresInMs = 3_600_000): RecheckWorkItem {
     return {
-        ...base, bindingId: randomUUID(), controlCode, targetDimensions: dimensions, kind: 'recheck', recheckRequestId: randomUUID(),
+        ...base, bindingId: randomUUID(), implementationCode, targetDimensions: dimensions, kind: 'recheck', recheckRequestId: randomUUID(),
         requestedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + expiresInMs).toISOString()
     };
 }

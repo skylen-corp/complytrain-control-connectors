@@ -418,7 +418,7 @@ for (const [table, curated] of Object.entries({ NARROWINGS, EXCLUSIONS_NOT_OF_AS
 }
 
 const route = (category: string) => JSON.stringify({
-    controlCode: `GCP-${category}`,
+    implementationCode: `GCP-${category}`,
     checks: [{ engine: 'security-command-center', checkId: category, availability: offeredBy.get(category), assets: byCategory.get(category) }],
     targetKinds: ['gcp'],
     scopeDimensions: [],

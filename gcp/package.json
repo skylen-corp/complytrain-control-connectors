@@ -16,7 +16,7 @@
     "generate:catalogue": "node scripts/generate-catalogue.ts"
   },
   "dependencies": {
-    "@complytrain/control-connector-core": "0.2.0",
+    "@complytrain/control-connector-core": "0.3.0",
     "@google-cloud/firestore-api": "0.8.1",
     "@google-cloud/run": "4.4.1",
     "@google-cloud/secret-manager": "8.1.1",

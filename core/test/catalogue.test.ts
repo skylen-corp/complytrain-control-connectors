@@ -6,8 +6,8 @@ const valid = {
     schemaVersion: 1,
     pack: { code: 'aws-security-controls', version: '1.0.0' },
     routes: [
-        { controlCode: 'AWS-S3-1', checks: [{ engine: 'security-hub', checkId: 'S3.1' }], targetKinds: ['aws'], scopeDimensions: ['aws_account', 'region'] },
-        { controlCode: 'AWS-IAM-6', checks: [{ engine: 'security-hub', checkId: 'IAM.6' }, { engine: 'own', checkId: 'root-mfa' }], targetKinds: ['aws'], scopeDimensions: ['aws_account'] }
+        { implementationCode: 'AWS-S3-1', checks: [{ engine: 'security-hub', checkId: 'S3.1' }], targetKinds: ['aws'], scopeDimensions: ['aws_account', 'region'] },
+        { implementationCode: 'AWS-IAM-6', checks: [{ engine: 'security-hub', checkId: 'IAM.6' }, { engine: 'own', checkId: 'root-mfa' }], targetKinds: ['aws'], scopeDimensions: ['aws_account'] }
     ]
 };
 
@@ -36,12 +36,12 @@ describe('routing catalogue', () => {
             ['unknown engine', mutate(c => { c.routes[0]!.checks[0]!.engine = 'config'; })],
             ['no checks', mutate(c => { c.routes[0]!.checks = []; })],
             ['the same check twice', mutate(c => { c.routes[1]!.checks[1] = { engine: 'security-hub', checkId: 'IAM.6' }; })],
-            ['a control routed twice', mutate(c => { c.routes[1]!.controlCode = 'AWS-S3-1'; })],
+            ['an implementation routed twice', mutate(c => { c.routes[1]!.implementationCode = 'AWS-S3-1'; })],
             ['no target kinds', mutate(c => { c.routes[0]!.targetKinds = []; })],
             ['duplicate dimension', mutate(c => { c.routes[0]!.scopeDimensions = ['region', 'region']; })],
             ['a dimension both required and optional', mutate(c => { Object.assign(c.routes[0]!, { scopeDimensions: ['aws_account'], optionalDimensions: ['aws_account'] }); })],
             ['optional dimensions not a list', mutate(c => { Object.assign(c.routes[0]!, { optionalDimensions: 'region' }); })],
-            ['control code with a space', mutate(c => { c.routes[0]!.controlCode = 'AWS S3'; })]
+            ['implementation code with a space', mutate(c => { c.routes[0]!.implementationCode = 'AWS S3'; })]
         ];
         for (const [name, json] of cases) {
             assert.throws(() => parseRoutingCatalogue(json, engines), CatalogueError, name);

@@ -10,7 +10,7 @@ import { startComplyTrainStandIn } from './support/complytrain-stand-in.ts';
 const silent: Logger = { info: () => undefined, warn: () => undefined, error: () => undefined };
 
 const base = {
-    bindingId: 'b1', controlCode: 'AWS-S3-1', controlName: 'n', objective: null, implementationCode: 'i', implementationName: 'n',
+    bindingId: 'b1', controlCode: 'CLOUD-STORAGE-PUBLIC-ACCESS', controlName: 'n', objective: null, implementationCode: 'AWS-S3-1', implementationName: 'n',
     scheduleType: null, targetCode: 't', targetName: null, targetKind: 'aws', targetDimensions: {}
 };
 
@@ -76,7 +76,7 @@ describe('running the work list', () => {
     const catalogue = {
         schemaVersion: 1,
         pack: { code: 'aws-security-controls', version: '1.0.0' },
-        routes: [{ controlCode: 'AWS-S3-1', checks: [{ engine: 'fixed', checkId: 'S3.1' }], targetKinds: ['aws'], scopeDimensions: [] }]
+        routes: [{ implementationCode: 'AWS-S3-1', checks: [{ engine: 'fixed', checkId: 'S3.1' }], targetKinds: ['aws'], scopeDimensions: [] }]
     };
 
     /** The owner-approved stand-in for a real engine: fixed readings, and a record of what it was asked. */
@@ -186,6 +186,42 @@ describe('running the work list', () => {
 
             // Assert
             assert.equal(standIn.reports[0]?.report.conclusion, undefined);
+        } finally {
+            await standIn.close();
+        }
+    });
+
+    it('routes each item by its implementation, not its control: two recipes of one control run their own checks', async () => {
+        // Arrange: one cloud-neutral control with two recipes, and a route that only the control code would find.
+        const checksRead: string[] = [];
+        const engine: CheckEngine = {
+            name: 'fixed', supports: () => true, requestFresh: async () => ({ mode: 'unavailable' }),
+            read: async checkId => { checksRead.push(checkId); return { results: [{ resourceId: 'a', passed: true }], sourceEvaluatedAt: null }; }
+        };
+        const byRecipe = {
+            ...catalogue,
+            routes: [
+                { implementationCode: 'AWS-S3.1', checks: [{ engine: 'fixed', checkId: 'S3.1' }], targetKinds: ['aws'], scopeDimensions: [] },
+                { implementationCode: 'AWS-S3.8', checks: [{ engine: 'fixed', checkId: 'S3.8' }], targetKinds: ['aws'], scopeDimensions: [] },
+                { implementationCode: base.controlCode, checks: [{ engine: 'fixed', checkId: 'BY-CONTROL' }], targetKinds: ['aws'], scopeDimensions: [] }
+            ]
+        };
+        const item = (bindingId: string, implementationCode: string): OccurrenceWorkItem => ({
+            ...base, bindingId, implementationCode, kind: 'occurrence', occurrenceId: randomUUID(), scheduledDate: '2026-12-10', daysOpen: 0
+        });
+        const standIn = await startComplyTrainStandIn({
+            ...credentials, work: [item('b-s3-1', 'AWS-S3.1'), item('b-s3-8', 'AWS-S3.8'), item('b-unrouted', 'AWS-S3.99')]
+        });
+        try {
+            // Act
+            const result = await runWork({ client: new ComplyTrainClient({ baseUrl: standIn.url, userAgent: 'runner-test' }), credentials, catalogue: byRecipe, engines: [engine], logger: silent });
+
+            // Assert
+            assert.deepEqual(checksRead, ['S3.1', 'S3.8']);
+            assert.deepEqual(result.outcomes.map(o => o.status), ['reported', 'reported', 'not_assessed']);
+            const unrouted = standIn.reports.find(r => r.bindingId === 'b-unrouted')?.report;
+            assert.equal(unrouted?.conclusion,
+                `Not assessed. This connector release (pack aws-security-controls 1.0.0) has no route for implementation AWS-S3.99 of control ${base.controlCode}.`);
         } finally {
             await standIn.close();
         }

@@ -120,7 +120,7 @@ ComplyTrain records the trigger mode at enrollment. To change it, issue a new en
 
 ## What the connector reads, and how it counts
 
-Each ComplyTrain control of the "Google Cloud security controls" pack (`gcp-security-controls`) is one Security Health Analytics detector, by its finding category: `GCP-OPEN_FIREWALL` is the category `OPEN_FIREWALL`. What a control reads depends on the target it is bound to in ComplyTrain, always within the install's scope:
+Each Google Cloud implementation of a ComplyTrain control is one Security Health Analytics detector, by its finding category: the implementation `GCP-OPEN_FIREWALL` is the category `OPEN_FIREWALL`. What an implementation reads depends on the target it is bound to in ComplyTrain, always within the install's scope:
 
 | The target names | The connector reads |
 |---|---|
@@ -135,7 +135,7 @@ Security Health Analytics writes a finding only for a resource that **fails** it
 
 1. asks Security Center Management for the detector's *effective* state there, which accounts for inheritance and for the tier active there;
 2. reads that detector's **active** findings in that scope;
-3. lists the resources of the asset types Google documents for that detector (the "Supported assets" of its entry in the findings reference, recorded per control in the catalogue) in that scope, with Cloud Asset Inventory's `searchAllResources`, every page;
+3. lists the resources of the asset types Google documents for that detector (the "Supported assets" of its entry in the findings reference, recorded per implementation in the catalogue) in that scope, with Cloud Asset Inventory's `searchAllResources`, every page;
 
 and reports every listed resource as one result:
 
@@ -275,6 +275,6 @@ docker run --rm -v "$PWD":/data -w /data --entrypoint sh ghcr.io/terraform-linte
 docker run --rm -v "$PWD":/tf bridgecrew/checkov:3.4.15 -d /tf --framework terraform --compact --quiet
 ```
 
-**The routing catalogue** (`catalogue/gcp-security-controls.json`) routes one ComplyTrain control per Security Health Analytics detector: the control code is `GCP-` and the finding category (`GCP-OPEN_FIREWALL`), so it cannot collide with another pack's or a tenant's own codes. A route is narrowed by whichever of `gcp_folder` and `gcp_project` the bound target names (the core's `optionalDimensions`). The categories and each detector's supported asset types come from Google's Security Health Analytics findings reference (https://cloud.google.com/security-command-center/docs/concepts-vulnerabilities-findings); every type is checked against Cloud Asset Inventory's supported asset types (https://cloud.google.com/asset-inventory/docs/supported-asset-types), and each check records how it is counted (`assets`: `exact`, `narrowed` with its conditions, or `not_narrowable`, and a caveat wherever the count includes resources the detector does not examine). The generator derives the Cloud SQL engine narrowing from each entry's description; the other narrowings and caveats are curated in the generator, each tied to text of the reference that must still be there. The file records both sources and the date they were retrieved. Regenerate it with `npm run generate:catalogue -w @complytrain/control-connector-gcp` (or `node gcp/scripts/generate-catalogue.ts --from <saved findings page> --types-from <saved asset types page>`).
+**The routing catalogue** (`catalogue/gcp-security-controls.json`) routes one ComplyTrain implementation per Security Health Analytics detector: the implementation code is `GCP-` and the finding category (`GCP-OPEN_FIREWALL`), so it cannot collide with another cloud's or a tenant's own codes. A route is narrowed by whichever of `gcp_folder` and `gcp_project` the bound target names (the core's `optionalDimensions`). The categories and each detector's supported asset types come from Google's Security Health Analytics findings reference (https://cloud.google.com/security-command-center/docs/concepts-vulnerabilities-findings); every type is checked against Cloud Asset Inventory's supported asset types (https://cloud.google.com/asset-inventory/docs/supported-asset-types), and each check records how it is counted (`assets`: `exact`, `narrowed` with its conditions, or `not_narrowable`, and a caveat wherever the count includes resources the detector does not examine). The generator derives the Cloud SQL engine narrowing from each entry's description; the other narrowings and caveats are curated in the generator, each tied to text of the reference that must still be there. The file records both sources and the date they were retrieved. Regenerate it with `npm run generate:catalogue -w @complytrain/control-connector-gcp` (or `node gcp/scripts/generate-catalogue.ts --from <saved findings page> --types-from <saved asset types page>`).
 
 **Release.** The module names the image `ghcr.io/skylen-corp/complytrain-gcp-connector:<version>` (the `image` default in `terraform/variables.tf`), and is served from the git tag `gcp-v<version>`. Publishing the image is the release workflow's job (skylen-corp/complytrain#5525).
