@@ -21,7 +21,7 @@ export const TEST_CATALOGUE = loadCatalogue({
     pack: { code: 'gcp-security-controls', version: '1.0.0' },
     routes: ['API_KEY_APIS_UNRESTRICTED', 'OPEN_FIREWALL', 'ADMIN_SERVICE_ACCOUNT', 'ALLOYDB_AUTO_BACKUP_DISABLED'].map(category => ({
         controlCode: `GCP-${category}`,
-        checks: [{ engine: 'security-command-center', checkId: category, assets: SHIPPED.counting.get(category) }],
+        checks: [{ engine: 'security-command-center', checkId: category, availability: SHIPPED.availability.get(category), assets: SHIPPED.counting.get(category) }],
         targetKinds: ['gcp'],
         scopeDimensions: [],
         optionalDimensions: ['gcp_folder', 'gcp_project']
@@ -35,6 +35,7 @@ export function workerEnv(overrides: Partial<WorkerEnvironment> = {}): WorkerEnv
         triggerMode: 'poll',
         triggerUrl: null,
         installScope: parseInstallScope({ organizationId: ORGANIZATION }),
+        activation: { level: 'organization', parentHasStandardLegacy: false },
         hostProjectId: HOST_PROJECT,
         accountId: ORGANIZATION,
         secretName: SECRET_NAME,

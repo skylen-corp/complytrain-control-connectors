@@ -13,6 +13,7 @@ describe('shipped catalogue', () => {
         const catalogue = loadCatalogue();
         const engine = new SecurityCommandCenterEngine({
             clients: new GoogleClients({ endpoint: 'http://127.0.0.1:9', authClient: presetTokenClient() }), counting: catalogue.counting,
+            availability: catalogue.availability, activation: { level: 'organization', parentHasStandardLegacy: false },
             installScope: parseInstallScope({ organizationId: '1' }), location: 'global', logger: capturingLogger()
         });
 
@@ -110,7 +111,7 @@ describe('shipped catalogue', () => {
         const withAssets = (assets: unknown) => ({
             schemaVersion: 1,
             pack: { code: 'gcp-security-controls', version: '1.0.0' },
-            routes: [{ controlCode: 'GCP-X', checks: [{ engine: 'security-command-center', checkId: 'X', ...(assets === undefined ? {} : { assets }) }], targetKinds: ['gcp'], scopeDimensions: [] }]
+            routes: [{ controlCode: 'GCP-X', checks: [{ engine: 'security-command-center', checkId: 'X', availability: 'any_activation', ...(assets === undefined ? {} : { assets }) }], targetKinds: ['gcp'], scopeDimensions: [] }]
         });
 
         // Act / Assert
@@ -132,12 +133,44 @@ describe('shipped catalogue', () => {
         assert.throws(() => loadCatalogue(withAssets({ types: ['sqladmin.googleapis.com/Instance'], counting: 'narrowed', narrowing: { description: 'x' } })), /must have a query or conditions/);
     });
 
+    it('records which Security Command Center activation offers each detector, as the findings reference says', () => {
+        // Act
+        const availability = loadCatalogue().availability;
+
+        // Assert
+        const tally = (offer: string) => [...availability.values()].filter(a => a === offer).length;
+        assert.equal(availability.size, shipped.routes.length);
+        assert.equal(tally('organization_activation'), 6);
+        assert.equal(tally('project_activation_needs_standard_legacy'), 24);
+        assert.equal(availability.get('MFA_NOT_ENFORCED'), 'organization_activation');
+        assert.equal(availability.get('DEFAULT_NETWORK'), 'project_activation_needs_standard_legacy');
+        assert.equal(availability.get('OPEN_FIREWALL'), 'any_activation');
+    });
+
+    it('refuses a check that does not say which activation offers its detector', () => {
+        // Arrange
+        const withAvailability = (availability: unknown) => ({
+            schemaVersion: 1,
+            pack: { code: 'gcp-security-controls', version: '1.0.0' },
+            routes: [{
+                controlCode: 'GCP-X', targetKinds: ['gcp'], scopeDimensions: [],
+                checks: [{ engine: 'security-command-center', checkId: 'X', assets: { types: ['compute.googleapis.com/Firewall'], counting: 'exact' }, ...(availability === undefined ? {} : { availability }) }]
+            }]
+        });
+
+        // Act / Assert
+        assert.throws(() => loadCatalogue(withAvailability(undefined)),
+            /routes\[0\]\.checks\[0\]\.availability must be one of any_activation, organization_activation, project_activation_needs_standard_legacy/);
+        assert.throws(() => loadCatalogue(withAvailability('premium_only')), /availability must be one of/);
+        assert.equal(loadCatalogue(withAvailability('organization_activation')).availability.get('X'), 'organization_activation');
+    });
+
     it('refuses a route to an engine this release does not have', () => {
         // Act / Assert
         assert.throws(() => loadCatalogue({
             schemaVersion: 1,
             pack: { code: 'gcp-security-controls', version: '1.0.0' },
-            routes: [{ controlCode: 'GCP-X', checks: [{ engine: 'security-hub', checkId: 'S3.1', assets: { types: ['compute.googleapis.com/Firewall'], counting: 'exact' } }], targetKinds: ['gcp'], scopeDimensions: [] }]
+            routes: [{ controlCode: 'GCP-X', checks: [{ engine: 'security-hub', checkId: 'S3.1', availability: 'any_activation', assets: { types: ['compute.googleapis.com/Firewall'], counting: 'exact' } }], targetKinds: ['gcp'], scopeDimensions: [] }]
         }));
     });
 });

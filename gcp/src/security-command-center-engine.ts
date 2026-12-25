@@ -4,6 +4,12 @@
  * result is one examined resource per asset the detector examines in the
  * target's folders and projects, each failing or passing.
  *
+ * First, the install's Security Command Center activation must offer the
+ * detector at all (activation.ts): a detector that exists only for an
+ * organization-level activation, or that needs the Standard-legacy tier on
+ * the parent organisation of a project-level activation, writes no finding
+ * where it is not offered, so it is NOT ASSESSED there without reading.
+ *
  * Reading, per parent (`organizations/…`, `folders/…` or `projects/…`):
  * - The detector must be in effect there. Security Center Management gives
  *   the effective state of Security Health Analytics and of each of its
@@ -44,6 +50,7 @@
 import type {
     CheckEngine, CheckReading, CheckScope, FreshEvaluation, Logger, ResourceResult
 } from '@complytrain/control-connector-core';
+import { unavailableReason, type Availability, type SccActivation } from './activation.ts';
 import { assetKeys, findingKeys, meetsConditions, projectNumber, type AssetCounting } from './asset-counting.ts';
 import type { GoogleClients } from './google-clients.ts';
 import { GoogleRestError, STATUS, describeGoogleError, statusCode } from './google-retry.ts';
@@ -70,6 +77,10 @@ export interface SecurityCommandCenterEngineOptions {
     clients: GoogleClients;
     /** Per category, the assets its detector examines: the catalogue's `counting`. */
     counting: ReadonlyMap<string, AssetCounting>;
+    /** Per category, which activation offers its detector: the catalogue's `availability`. */
+    availability: ReadonlyMap<string, Availability>;
+    /** How Security Command Center is activated where the install reads. */
+    activation: SccActivation;
     installScope: InstallScope;
     /** Where Security Command Center keeps the findings: `global`, or a data residency location (`eu`, `us`, `me-central2`). */
     location: string;
@@ -184,7 +195,7 @@ export class SecurityCommandCenterEngine implements CheckEngine {
 
     /** A category the catalogue says how to count; the catalogue gives every one of its checks that. */
     supports(checkId: string): boolean {
-        return CATEGORY.test(checkId) && this.options.counting.has(checkId);
+        return CATEGORY.test(checkId) && this.options.counting.has(checkId) && this.options.availability.has(checkId);
     }
 
     async requestFresh(checkIds: string[], scope: CheckScope): Promise<FreshEvaluation> {
@@ -200,6 +211,9 @@ export class SecurityCommandCenterEngine implements CheckEngine {
         // is read, and `sourceEvaluatedAt` says when the failures were detected.
         const resolved = resolveScope(this.options.installScope, scope.dimensions);
         if (!resolved.inScope) return { results: [], sourceEvaluatedAt: null, notAssessedReason: resolved.reason };
+        // A detector the activation does not offer writes no finding, so every resource would pass: nothing is read.
+        const unavailable = unavailableReason(checkId, this.options.availability.get(checkId) as Availability, this.options.activation);
+        if (unavailable !== null) return { results: [], sourceEvaluatedAt: null, notAssessedReason: unavailable };
 
         const counting = this.options.counting.get(checkId) as AssetCounting;
         const byResource = new Map<string, ResourceResult>();
@@ -369,7 +383,8 @@ export class SecurityCommandCenterEngine implements CheckEngine {
         if (!detector) {
             return {
                 kind: 'not_assessed',
-                reason: `Security Health Analytics offers no detector ${checkId} for ${where}: the detector is not part of the Security Command Center tier active there, or does not exist.`
+                reason: `Security Health Analytics' settings for ${where} list no detector ${checkId}: the detector is not part of the Security Command Center tier active there, `
+                    + 'does not exist, or takes its configuration from a parent that was not returned.'
             };
         }
         const detectorState = detector.effectiveEnablementState ?? 'ENABLEMENT_STATE_UNSPECIFIED';

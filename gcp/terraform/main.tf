@@ -20,6 +20,10 @@ locals {
   # The roots whose findings are read: the folders and projects listed, or else the organisation.
   read_organization = length(var.folder_ids) == 0 && length(var.project_ids) == 0
 
+  # An install naming the organisation or folders reads an organization-level activation; one of
+  # listed projects only says which it is (validated in variables.tf).
+  scc_activation = coalesce(var.scc_activation, "organization")
+
   # Granted at each root: the findings, whether each detector is in effect, and the resources it
   # examines, which are what the connector counts.
   read_roles = ["roles/securitycenter.findingsViewer", "roles/securitycentermanagement.viewer", "roles/cloudasset.viewer"]

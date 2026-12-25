@@ -1,5 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { after, before, beforeEach, describe, it } from 'node:test';
+import type { SccActivation } from '../src/activation.ts';
 import { loadCatalogue } from '../src/catalogue.ts';
 import type { InstallScope } from '../src/scope.ts';
 import { parseInstallScope } from '../src/scope.ts';
@@ -25,7 +26,9 @@ const FIREWALL_PROJECT = 'calcium-vial-280707';
 const FIREWALL_PROJECT_NUMBER = '640212467712';
 const FIREWALL_ID = '3199326669616479704';
 
-const COUNTING = loadCatalogue().counting;
+const SHIPPED = loadCatalogue();
+const COUNTING = SHIPPED.counting;
+const ORGANIZATION_ACTIVATION: SccActivation = { level: 'organization', parentHasStandardLegacy: false };
 
 let replay: GoogleReplay;
 
@@ -37,8 +40,10 @@ after(async () => {
     await replay.close();
 });
 
-function engine(installScope: InstallScope = parseInstallScope({ organizationId: ORGANIZATION }), logger = capturingLogger()) {
-    return new SecurityCommandCenterEngine({ clients: replayedClients(replay), counting: COUNTING, installScope, location: 'global', logger });
+function engine(installScope: InstallScope = parseInstallScope({ organizationId: ORGANIZATION }), logger = capturingLogger(), activation = ORGANIZATION_ACTIVATION) {
+    return new SecurityCommandCenterEngine({
+        clients: replayedClients(replay), counting: COUNTING, availability: SHIPPED.availability, activation, installScope, location: 'global', logger
+    });
 }
 
 const scope = (dimensions: Record<string, string> = {}) => ({ targetCode: 'gcp-org', targetKind: 'gcp', dimensions });
@@ -427,7 +432,8 @@ describe('Security Command Center engine: nothing to count', () => {
         const reading = await engine().read('OPEN_FIREWALL', scope(), null);
 
         // Assert
-        assert.match(reading.notAssessedReason ?? '', /offers no detector OPEN_FIREWALL for organization 595779152576: the detector is not part of the Security Command Center tier/);
+        assert.equal(reading.notAssessedReason, 'Security Health Analytics\' settings for organization 595779152576 list no detector OPEN_FIREWALL: the detector is not part '
+            + 'of the Security Command Center tier active there, does not exist, or takes its configuration from a parent that was not returned.');
     });
 
     it('is not assessed when Security Health Analytics itself is not in effect', async () => {
@@ -659,14 +665,15 @@ describe('Security Command Center engine: scope', () => {
         assert.equal(reading.results.length, 1);
         const warning = logger.lines.find(l => l.level === 'warn');
         assert.equal(warning?.message, 'Part of the scope could not be assessed; the report covers the rest');
-        assert.match(String((warning?.fields?.['reasons'] as string[])[0]), /offers no detector API_KEY_APIS_UNRESTRICTED for project acme-prod/);
+        assert.match(String((warning?.fields?.['reasons'] as string[])[0]), /settings for project acme-prod list no detector API_KEY_APIS_UNRESTRICTED/);
     });
 
     it('reads findings in the install\'s data residency location', async () => {
         // Arrange
         apiKeyRead();
         const eu = new SecurityCommandCenterEngine({
-            clients: replayedClients(replay), counting: COUNTING, installScope: parseInstallScope({ organizationId: ORGANIZATION }), location: 'eu', logger: capturingLogger()
+            clients: replayedClients(replay), counting: COUNTING, availability: SHIPPED.availability, activation: ORGANIZATION_ACTIVATION,
+            installScope: parseInstallScope({ organizationId: ORGANIZATION }), location: 'eu', logger: capturingLogger()
         });
 
         // Act
@@ -674,6 +681,85 @@ describe('Security Command Center engine: scope', () => {
 
         // Assert
         assert.equal(replay.calls('ListFindings')[0]?.path, `/v2/organizations/${ORGANIZATION}/sources/-/locations/eu/findings`);
+    });
+});
+
+describe('Security Command Center engine: the activation the install reads', () => {
+    beforeEach(reset);
+
+    const projectsOnly = parseInstallScope({ projectIds: 'acme-prod' });
+    const projectActivation = (parentHasStandardLegacy: boolean): SccActivation => ({ level: 'project', parentHasStandardLegacy });
+    const network = asset('//compute.googleapis.com/projects/acme-prod/global/networks/default', 'compute.googleapis.com/Network', { project: PROJECT_NUMBER });
+
+    it('is not assessed, without reading, for a detector only an organization-level activation has', async () => {
+        // Act
+        const reading = await engine(projectsOnly, capturingLogger(), projectActivation(true)).read('MFA_NOT_ENFORCED', scope(), null);
+
+        // Assert
+        assert.deepEqual(reading, {
+            results: [], sourceEvaluatedAt: null,
+            notAssessedReason: 'Security Command Center reports MFA_NOT_ENFORCED only where it is activated for the whole organisation, and this install reads a '
+                + 'project-level activation (scc_activation = project), so no finding can exist.'
+        });
+        assert.equal(replay.requests.length, 0);
+    });
+
+    it('is not assessed, without reading, for a detector that needs Standard-legacy on the parent organisation unless the install declares it', async () => {
+        // Act
+        const reading = await engine(projectsOnly, capturingLogger(), projectActivation(false)).read('DEFAULT_NETWORK', scope(), null);
+
+        // Assert
+        assert.deepEqual(reading.results, []);
+        assert.equal(reading.notAssessedReason, 'With a project-level activation of the Premium tier, Security Command Center reports DEFAULT_NETWORK only if the parent '
+            + 'organisation has the Standard-legacy tier, and the install does not declare it. If it does, set the module\'s parent_has_standard_legacy to true and run terraform apply.');
+        assert.equal(replay.requests.length, 0);
+    });
+
+    it('reads a Standard-legacy detector under a project-level activation once the install declares the tier', async () => {
+        // Arrange
+        replay
+            .reply('GetSecurityCenterService', shaService({ DEFAULT_NETWORK: 'ENABLED' }))
+            .reply('ListFindings', findingsPage([]))
+            .reply('SearchAllResources', assetsPage([network]));
+
+        // Act
+        const reading = await engine(projectsOnly, capturingLogger(), projectActivation(true)).read('DEFAULT_NETWORK', scope(), null);
+
+        // Assert
+        assert.deepEqual(reading.results, [{ resourceId: '//compute.googleapis.com/projects/acme-prod/global/networks/default', passed: true }]);
+        assert.equal(replay.calls('SearchAllResources')[0]?.path, '/v1/projects/acme-prod:searchAllResources');
+    });
+
+    it('reads every detector, those of either kind included, under an organization-level activation', async () => {
+        // Arrange
+        replay
+            // The detectors' states are read once per parent in a run.
+            .reply('GetSecurityCenterService', shaService({ MFA_NOT_ENFORCED: 'ENABLED', DEFAULT_NETWORK: 'ENABLED' }))
+            .reply('ListFindings', findingsPage([]), findingsPage([]))
+            .reply('SearchAllResources', assetsPage([asset(ORG_RESOURCE, 'cloudresourcemanager.googleapis.com/Organization')]), assetsPage([network]));
+        const shared = engine();
+
+        // Act
+        const mfa = await shared.read('MFA_NOT_ENFORCED', scope(), null);
+        const defaultNetwork = await shared.read('DEFAULT_NETWORK', scope(), null);
+
+        // Assert
+        assert.deepEqual(mfa.results, [{ resourceId: ORG_RESOURCE, passed: true }]);
+        assert.equal(defaultNetwork.results.length, 1);
+    });
+
+    it('reads a detector any activation has under a project-level activation', async () => {
+        // Arrange
+        replay
+            .reply('GetSecurityCenterService', shaService({ API_KEY_APIS_UNRESTRICTED: 'ENABLED' }))
+            .reply('ListFindings', findingsPage([]))
+            .reply('SearchAllResources', assetsPage([projectAsset(PROJECT, PROJECT_NUMBER)]));
+
+        // Act
+        const reading = await engine(projectsOnly, capturingLogger(), projectActivation(false)).read('API_KEY_APIS_UNRESTRICTED', scope(), null);
+
+        // Assert
+        assert.deepEqual(reading.results, [{ resourceId: PROJECT, passed: true }]);
     });
 });
 
