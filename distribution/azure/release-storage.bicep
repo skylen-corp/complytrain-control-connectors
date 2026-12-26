@@ -13,8 +13,12 @@
 //      az ad app federated-credential create --id <appId> --parameters '{
 //        "name": "azure-release",
 //        "issuer": "https://token.actions.githubusercontent.com",
-//        "subject": "repo:skylen-corp/complytrain-control-connectors:environment:azure-release",
+//        "subject": "repo:skylen-corp@230693845/complytrain-control-connectors@1491321129:environment:azure-release",
 //        "audiences": ["api://AzureADTokenExchange"]}'
+//
+//      The repository uses GitHub's immutable subject claim (owner and repository by name and id), so a
+//      repository renamed or re-created under the same name cannot sign in. Read the prefix with:
+//      gh api repos/skylen-corp/complytrain-control-connectors/actions/oidc/customization/sub --jq .sub_claim_prefix
 //
 //   2. This template, with that service principal's object id:
 //
