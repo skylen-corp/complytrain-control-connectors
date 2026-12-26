@@ -1,0 +1,166 @@
+name: Release Azure connector
+
+# A tag azure-vX.Y.Z publishes the connector's Function App package and ARM template to the public
+# release container (skylen-corp/complytrain#5525):
+#
+#   https://complytrainconnectors.blob.core.windows.net/azure/<version>/released-package.zip   what the template and the module run
+#   https://complytrainconnectors.blob.core.windows.net/azure/<version>/connector.json         this release's template
+#   https://complytrainconnectors.blob.core.windows.net/azure/latest/connector.json            what Deploy to Azure opens
+#
+# The Terraform module is served from the same tag. A released blob is never replaced: it is uploaded
+# only if absent, and a blob already there must be byte-identical to this build (the package is built
+# reproducibly), or the run fails. So the workflow can be run again for a tag whose run failed half-way,
+# by hand: gh workflow run release-azure.yml --ref azure-vX.Y.Z
+#
+# Storage and the publishing identity: distribution/azure/release-storage.bicep.
+
+on:
+  push:
+    tags: ['azure-v*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-azure
+  cancel-in-progress: false
+
+env:
+  ACCOUNT: complytrainconnectors
+  CONTAINER: azure
+
+jobs:
+  release:
+    name: Release ${{ github.ref_name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: azure-release
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - name: Started from an azure-v tag
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          case "$REF" in
+            refs/tags/azure-v*.*.*) ;;
+            *) echo "Run this workflow on an azure-vX.Y.Z tag, not $REF" >&2; exit 1 ;;
+          esac
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: The tag matches the package version, the template's package and the module's
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="$(node -p "require('./azure/package.json').version")"
+          if [ "$TAG" != "azure-v${version}" ]; then
+            echo "Tag $TAG does not match azure/package.json version $version" >&2
+            exit 1
+          fi
+          uri="https://${ACCOUNT}.blob.core.windows.net/${CONTAINER}/${version}/released-package.zip"
+          for file in azure/template/connector.bicep azure/template/connector.json azure/terraform/variables.tf; do
+            grep -qF "$uri" "$file" || { echo "$file does not default the package to $uri" >&2; exit 1; }
+          done
+      - name: The tagged commit is on main
+        run: |
+          git fetch --no-tags --depth=200 origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: npm test
+      - name: Static checks (the template is what the Bicep compiles to)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: sh azure/scripts/static-checks.sh
+      - run: npm run build -w @complytrain/control-connector-azure
+      - name: Checksums
+        working-directory: azure/dist
+        run: sha256sum released-package.zip connector.json | tee SHA256SUMS
+      - name: Upload
+        env:
+          CLIENT_ID: ${{ vars.AZURE_RELEASE_CLIENT_ID }}
+          TENANT_ID: ${{ vars.AZURE_RELEASE_TENANT_ID }}
+          TAG: ${{ github.ref_name }}
+        working-directory: azure/dist
+        run: |
+          set -euo pipefail
+          if [ -z "$CLIENT_ID" ] || [ -z "$TENANT_ID" ]; then
+            echo "The repository variables AZURE_RELEASE_CLIENT_ID and AZURE_RELEASE_TENANT_ID are not set" >&2
+            exit 1
+          fi
+          version="${TAG#azure-v}"
+
+          # Sign in with the job's OpenID Connect token: no secret is stored anywhere. The identity
+          # holds a role on the container only, so it has no subscription.
+          token="$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=api://AzureADTokenExchange" | jq -r .value)"
+          echo "::add-mask::$token"
+          az login --service-principal --username "$CLIENT_ID" --tenant "$TENANT_ID" \
+            --federated-token "$token" --allow-no-subscriptions --output none
+          unset token
+
+          # Anyone can then read what was uploaded: checked without credentials, by its SHA-256.
+          check_public() { # name file
+            local url="https://${ACCOUNT}.blob.core.windows.net/${CONTAINER}/$1"
+            local served
+            served="$(curl -sSf "$url" | sha256sum | cut -d' ' -f1)"
+            [ "$served" = "$(sha256sum "$2" | cut -d' ' -f1)" ] \
+              || { echo "$url does not serve this build's $2" >&2; return 1; }
+            echo "$url"
+          }
+          # A released blob: written only if absent. One already there must be this build's.
+          put_release() { # name file content-type
+            local out
+            if out="$(az storage blob upload --auth-mode login --account-name "$ACCOUNT" --container-name "$CONTAINER" \
+                --name "$1" --file "$2" --content-type "$3" --overwrite false --output none 2>&1)"; then
+              :
+            elif grep -q BlobAlreadyExists <<<"$out"; then
+              echo "$1 is already published; checking it is this build"
+            else
+              echo "$out" >&2; return 1
+            fi
+            check_public "$1" "$2"
+          }
+
+          put_release "${version}/released-package.zip" released-package.zip application/zip
+          put_release "${version}/connector.json" connector.json application/json
+          # Only once the release is in place does Deploy to Azure open it.
+          az storage blob upload --auth-mode login --account-name "$ACCOUNT" --container-name "$CONTAINER" \
+            --name latest/connector.json --file connector.json --content-type application/json \
+            --content-cache-control no-cache --overwrite true --output none
+          check_public latest/connector.json connector.json
+          az logout
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        working-directory: azure/dist
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG exists"
+            exit 0
+          fi
+          version="${TAG#azure-v}"
+          {
+            echo "Azure connector ${version}."
+            echo
+            echo "Template: https://${ACCOUNT}.blob.core.windows.net/${CONTAINER}/${version}/connector.json"
+            echo "Function App package: https://${ACCOUNT}.blob.core.windows.net/${CONTAINER}/${version}/released-package.zip"
+            echo
+            echo "Terraform module: git::https://github.com/skylen-corp/complytrain-control-connectors.git//azure/terraform?ref=${TAG}"
+            echo
+            echo "SHA-256:"
+            echo '```'
+            cat SHA256SUMS
+            echo '```'
+          } > NOTES.md
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" --notes-file NOTES.md \
+            released-package.zip connector.json SHA256SUMS

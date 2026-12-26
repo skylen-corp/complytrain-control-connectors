@@ -11,8 +11,8 @@
 
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync, type Dirent } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const packageDir = fileURLToPath(new URL('..', import.meta.url));
@@ -67,6 +67,21 @@ for (const handler of ['worker', 'receiver']) {
     if (typeof bundle[handler] !== 'function') throw new Error(`The bundle does not export the ${handler} handler`);
 }
 
-execFileSync('zip', ['-X', '-q', '-r', join(dist, 'connector-lambda.zip'), '.'], { cwd: lambdaDir, stdio: 'inherit' });
+zipReproducibly(lambdaDir, join(dist, 'connector-lambda.zip'));
 copyFileSync(join(packageDir, 'template', 'connector.yaml'), join(dist, 'connector.yaml'));
 console.log(`Built ${join(dirname(lambdaDir), 'connector-lambda.zip')} with ${packages.size} bundled packages.`);
+
+/**
+ * Zips a folder reproducibly: the same files give the same bytes, so a release that is run again
+ * uploads exactly what it uploaded before (released files are never replaced, #5376). Every entry gets
+ * one fixed time, and the entries are named in sorted order with no directory entries or extra fields.
+ */
+function zipReproducibly(folder: string, zipFile: string): void {
+    const files = (readdirSync(folder, { recursive: true, withFileTypes: true }) as Dirent[])
+        .filter((entry) => entry.isFile())
+        .map((entry) => relative(folder, join(entry.parentPath, entry.name)))
+        .sort();
+    const fixedTime = new Date('2000-01-01T00:00:00Z');
+    for (const file of files) utimesSync(join(folder, file), fixedTime, fixedTime);
+    execFileSync('zip', ['-X', '-D', '-q', zipFile, ...files], { cwd: folder, stdio: 'inherit', env: { ...process.env, TZ: 'UTC' } });
+}

@@ -50,7 +50,11 @@ The **routing catalogue** maps each ComplyTrain implementation to the provider c
 Each part is released on its own tag:
 
 - `core-vX.Y.Z`: the core, as an npm package tarball on the GitHub Release, with a `SHA256SUMS` file.
-- `aws-vX.Y.Z`: the AWS connector's Lambda bundle and CloudFormation template, in a public bucket in each supported region.
+- `aws-vX.Y.Z`: the AWS connector's Lambda bundle and CloudFormation template, in the public bucket `complytrain-connectors-<region>` of each release region (eu-north-1, eu-west-1, eu-central-1; another region is added on request), and the Terraform module.
+- `azure-vX.Y.Z`: the Azure connector's Function App package and ARM template, in the public container `https://complytrainconnectors.blob.core.windows.net/azure/`, and the Terraform module.
+- `gcp-vX.Y.Z`: the Google Cloud connector's image, `ghcr.io/skylen-corp/complytrain-gcp-connector:<version>`, and the Terraform module.
+
+Each release workflow (`.github/workflows/release-*.yml`) checks that the tag matches the package version and that the tagged commit is on main, tests and builds, publishes, and creates the GitHub Release with the files' SHA-256 checksums. A published version is never replaced; the bundles are built reproducibly, so a release can be run again and checks that what is published is what it built. The buckets, the storage account and the publishing identities, which sign in from GitHub Actions without stored keys, are in `distribution/`.
 
 The core declares the **protocol version** it speaks (`PROTOCOL_VERSION`); Protocol changes are additive, so a connector on an older protocol version keeps working.
 

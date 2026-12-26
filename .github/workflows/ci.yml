@@ -49,6 +49,8 @@ jobs:
           "$RUNNER_TEMP/cfn-lint/bin/pip" install --quiet cfn-lint==1.63.0
       - name: Lint the template
         run: '"$RUNNER_TEMP/cfn-lint/bin/cfn-lint" aws/template/connector.yaml'
+      - name: Lint the release bucket and publisher templates
+        run: '"$RUNNER_TEMP/cfn-lint/bin/cfn-lint" distribution/aws/release-bucket.yaml distribution/aws/release-publisher.yaml'
 
   aws-terraform:
     name: AWS Terraform module (fmt, validate, tflint, checkov)
@@ -127,3 +129,13 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: sh azure/scripts/static-checks.sh
+      - name: Release storage template (bicep build and lint)
+        run: |
+          docker run --rm -v "$PWD/distribution/azure":/src:ro --entrypoint bash \
+            mcr.microsoft.com/azure-cli:2.89.1@sha256:f2e73db53c04ca82a675f1ecaa7051c42886932d45656789f90038673a42db9a -c '
+            set -euo pipefail
+            az bicep install --version v0.50.24 >/dev/null 2>&1
+            cp -r /src /work && cd /work
+            az bicep build --file release-storage.bicep --stdout >/dev/null 2>/tmp/build.log || { cat /tmp/build.log; exit 1; }
+            if grep -q . /tmp/build.log; then cat /tmp/build.log; echo "bicep build reported warnings" >&2; exit 1; fi
+            az bicep lint --file release-storage.bicep'
