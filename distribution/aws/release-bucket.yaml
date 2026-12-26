@@ -1,0 +1,99 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  The public release bucket of the ComplyTrain AWS connector in one region (skylen-corp/complytrain#5376).
+  A Lambda function can load its code only from a bucket in its own region, so every region the connector
+  is offered in has one: complytrain-connectors-<region>, holding aws/<version>/connector-lambda.zip,
+  aws/<version>/connector.yaml and aws/latest/connector.yaml.
+
+# Deployed once per release region, in the distribution account (complytrain-connectors-dist), by a person:
+#
+#   for region in eu-north-1 eu-west-1 eu-central-1; do
+#     aws cloudformation deploy --region "$region" --stack-name complytrain-connectors-release-bucket \
+#       --template-file distribution/aws/release-bucket.yaml
+#   done
+#
+# A region is added by deploying this stack there, adding the region to RELEASE_REGIONS in
+# .github/workflows/release-aws.yml and re-running that workflow for the current release.
+#
+# The bucket holds only public release files. Anyone may read aws/*; nothing else in the bucket is
+# readable. Only the publishing role (release-publisher.yaml) writes, and a released version is never
+# replaced: writing under aws/<version>/ requires a conditional write (If-None-Match), which S3 refuses
+# when the object exists. Only aws/latest/ is overwritten, by each release. Versioning keeps every earlier
+# object.
+
+Resources:
+  ReleaseBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub 'complytrain-connectors-${AWS::Region}'
+      VersioningConfiguration:
+        Status: Enabled
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+            BucketKeyEnabled: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      # Public read comes from the bucket policy alone: ACLs stay blocked and ignored.
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: false
+        RestrictPublicBuckets: false
+      LifecycleConfiguration:
+        Rules:
+          - Id: abort-incomplete-uploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+          # Earlier copies of aws/latest/connector.yaml; released versions are never replaced, so
+          # this removes nothing a customer's stack or module names.
+          - Id: expire-replaced-latest
+            Status: Enabled
+            Prefix: aws/latest/
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 90
+      Tags:
+        - Key: purpose
+          Value: complytrain-connector-releases
+
+  ReleaseBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ReleaseBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: PublicReadOfReleases
+            Effect: Allow
+            Principal: '*'
+            Action: s3:GetObject
+            Resource: !Sub '${ReleaseBucket.Arn}/aws/*'
+          - Sid: TlsOnly
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - !GetAtt ReleaseBucket.Arn
+              - !Sub '${ReleaseBucket.Arn}/*'
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+          - Sid: ReleasedVersionsAreNeverReplaced
+            Effect: Deny
+            Principal: '*'
+            Action: s3:PutObject
+            NotResource: !Sub '${ReleaseBucket.Arn}/aws/latest/*'
+            Condition:
+              'Null':
+                s3:if-none-match: 'true'
+
+Outputs:
+  BucketName:
+    Value: !Ref ReleaseBucket
+  BucketArn:
+    Value: !GetAtt ReleaseBucket.Arn

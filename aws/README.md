@@ -17,13 +17,14 @@ The connector reads your **AWS Security Hub CSPM** control findings and reports 
 ## Before you install
 
 - **Install once, in the right place.** Security Hub aggregates findings from every account and region of an AWS Organization into its **delegated administrator account**, in the **aggregation region**. Install the connector there, and one stack covers the whole organisation. Installed anywhere else it sees only that account and region.
+- **The aggregation region must be a release region.** A Lambda function loads its code from a bucket in its own region, and the connector is published in **eu-north-1, eu-west-1 and eu-central-1**. If your aggregation region is another one, ask ComplyTrain support to add it.
 - **Security Hub CSPM must be enabled** there, with cross-region aggregation configured if you use more than one region. The stack checks this when it is created and fails with the reason if it cannot read Security Hub.
 - **Consolidated control findings** are recommended (Security Hub's default for new accounts). With them off, each enabled standard has its own finding per resource; the connector still counts each resource once.
 - **AWS Config** must record the resources Security Hub's controls check, as Security Hub itself requires.
 
 ## Install
 
-1. In ComplyTrain, open the producers page and choose **Connect AWS**. ComplyTrain creates the producer and gives you an install link holding your API address, the producer code and a **single-use enrollment token**. The link never holds the signing secret.
+1. In ComplyTrain, open **Reporting systems**, choose **Connect a cloud**, then AWS. ComplyTrain creates the producer and gives you an install link holding your API address, the producer code and a **single-use enrollment token**. The link never holds the signing secret.
 2. Open the link while signed in to the delegated administrator account, in the aggregation region. CloudFormation opens its quick-create page for the stack `ComplyTrainControlConnector` with the parameters filled in.
 3. Optionally narrow what the connector reads (organisational units, accounts, regions), choose the trigger mode, acknowledge that the stack creates IAM roles, and create the stack.
 
@@ -59,7 +60,7 @@ It needs Terraform 1.11 or later (the enrollment token is a write-only argument,
 
 ### Example
 
-In ComplyTrain, choose **Connect AWS** and the Terraform option. ComplyTrain shows the values to fill in, with a fresh single-use enrollment token.
+In ComplyTrain, open **Reporting systems**, choose **Connect a cloud**, AWS and the Terraform option. ComplyTrain shows the values to fill in, with a fresh single-use enrollment token.
 
 ```hcl
 provider "aws" {
@@ -249,4 +250,4 @@ docker run --rm -v "$PWD":/tf bridgecrew/checkov:3.4.15 -d /tf --framework terra
 
 **The routing catalogue** (`catalogue/aws-security-controls.json`) routes one ComplyTrain implementation per Security Hub control: the implementation code is `AWS-` and the Security Hub control id (`AWS-S3.1`), so it cannot collide with another cloud's or a tenant's own codes. A route is narrowed by whichever of `aws_account`, `aws_ou` and `region` the bound target names (the core's `optionalDimensions`). The ids come from AWS's controls reference (https://docs.aws.amazon.com/securityhub/latest/userguide/securityhub-controls-reference.html); the file records the source and the date it was retrieved. Regenerate it with `npm run generate:catalogue -w @complytrain/control-connector-aws` (or `node aws/scripts/generate-catalogue.ts --from <saved page>`). The curated pack version (skylen-corp/complytrain#5379) replaces it, keeping the same implementation codes.
 
-**Release.** The template and the Terraform module name the bundle `s3://complytrain-connectors-<region>/aws/<version>/connector-lambda.zip`; the template itself is served from `aws/latest/connector.yaml` in the same buckets, and the module from the git tag `aws-v<version>`. `template.test.ts` keeps the bundle version and the package version in step.
+**Release.** The template and the Terraform module name the bundle `s3://complytrain-connectors-<region>/aws/<version>/connector-lambda.zip`; the template itself is served from `aws/latest/connector.yaml` in the same buckets, and the module from the git tag `aws-v<version>`. `template.test.ts` keeps the bundle version and the package version in step. The workflow `release-aws.yml` publishes them when the tag `aws-v<version>` is pushed, into the bucket of every release region (`RELEASE_REGIONS`; the buckets and the publishing role are `distribution/aws/`).

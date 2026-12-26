@@ -1,0 +1,71 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  The role the AWS connector's release workflow publishes with (skylen-corp/complytrain#5376): GitHub
+  Actions signs in through OpenID Connect, so no AWS key is stored anywhere. Only a job of
+  skylen-corp/complytrain-control-connectors running in the aws-release environment can assume it, and it
+  can only write release files into the account's own release buckets.
+
+# Deployed once, in the distribution account (complytrain-connectors-dist), by a person; IAM is global, so
+# one region is enough:
+#
+#   aws cloudformation deploy --region eu-central-1 --stack-name complytrain-connectors-release-publisher \
+#     --template-file distribution/aws/release-publisher.yaml --capabilities CAPABILITY_NAMED_IAM
+#
+# Then set the repository variable AWS_RELEASE_ROLE_ARN to the RoleArn output. The aws-release environment
+# accepts deployments from aws-v* tags only (repository settings), so a branch cannot publish.
+
+Parameters:
+  Repository:
+    Type: String
+    Default: skylen-corp/complytrain-control-connectors
+    AllowedPattern: '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
+    Description: The GitHub repository whose release workflow may publish.
+  Environment:
+    Type: String
+    Default: aws-release
+    AllowedPattern: '^[A-Za-z0-9_.-]+$'
+    Description: The GitHub environment the release job runs in.
+
+Resources:
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList:
+        - sts.amazonaws.com
+
+  ReleasePublisherRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: complytrain-connectors-release-publisher
+      Description: Publishes AWS connector releases to the release buckets, from GitHub Actions.
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub 'repo:${Repository}:environment:${Environment}'
+      Policies:
+        - PolicyName: write-release-files
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              # Every release region's bucket is complytrain-connectors-<region> in this account; the
+              # account condition keeps a same-named bucket elsewhere out of reach.
+              - Sid: WriteReleaseFiles
+                Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::complytrain-connectors-*/aws/*'
+                Condition:
+                  StringEquals:
+                    aws:ResourceAccount: !Ref AWS::AccountId
+
+Outputs:
+  RoleArn:
+    Value: !GetAtt ReleasePublisherRole.Arn

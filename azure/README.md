@@ -27,7 +27,7 @@ The connector reads your **Microsoft Defender for Cloud** recommendations and **
 
 ## Install
 
-1. In ComplyTrain, open the producers page, choose **Connect a cloud**, then Microsoft Azure and **Deploy to Azure**. Enter the management group to read (and optionally the subscriptions to narrow it to), the host subscription, the region and the trigger mode. ComplyTrain creates the producer and shows a Deploy to Azure link, the values to paste and a **single-use enrollment token**. The link never holds the token.
+1. In ComplyTrain, open **Reporting systems**, choose **Connect a cloud**, then Microsoft Azure and **Deploy to Azure**. Enter the management group to read (and optionally the subscriptions to narrow it to), the host subscription, the region and the trigger mode. ComplyTrain creates the producer and shows a Deploy to Azure link, the values to paste and a **single-use enrollment token**. The link never holds the token.
 2. Open the link. The Azure portal opens the custom deployment for the template; choose the management group to deploy at and paste the values, the token into `enrollmentToken`. Create the deployment.
 
 While it deploys, the connector **enrolls**: the template writes the token into the install's Key Vault, then its enrollment step asks the Function App to present the token to ComplyTrain once. The connector receives its signing secret and stores it in the same vault; the token is then spent. If ComplyTrain refuses the token (used, expired or revoked) or cannot be reached, the deployment fails and its error shows ComplyTrain's reason. Azure does not roll a deployment back: fix the cause (for a refused or expired token, issue a new one) and deploy again with the same values.
@@ -64,7 +64,7 @@ It needs Terraform 1.11 or later (the enrollment token is a write-only argument,
 
 ### Example
 
-In ComplyTrain, choose **Connect a cloud**, Microsoft Azure and the Terraform option. ComplyTrain shows the module block to use, with a fresh single-use enrollment token.
+In ComplyTrain, open **Reporting systems**, choose **Connect a cloud**, Microsoft Azure and the Terraform option. ComplyTrain shows the module block to use, with a fresh single-use enrollment token.
 
 ```hcl
 provider "azurerm" {
@@ -270,4 +270,4 @@ npm run lint:static -w @complytrain/control-connector-azure # Docker: Bicep, Ter
 
 **The routing catalogue** (`catalogue/azure-security-controls.json`) routes one ComplyTrain implementation per built-in, generally available Defender for Cloud recommendation about Azure resources: the implementation code is `AZ-` and the assessment key, so it cannot collide with another cloud's or a tenant's own codes. Microsoft publishes no complete list of recommendations with their assessment keys outside the Security API, so the generator reads that API's answer: `az rest --method get --url "https://management.azure.com/providers/Microsoft.Security/assessmentMetadata?api-version=2025-05-04" > metadata.json`, then `node azure/scripts/generate-catalogue.ts --from metadata.json`. The file records the source and the date it was retrieved.
 
-**Release.** The template and the module name the package `https://complytrainconnectors.blob.core.windows.net/azure/<version>/released-package.zip`; the compiled template is published next to it as `azure/<version>/connector.json` and `azure/latest/connector.json`, and the module is the git tag `azure-v<version>`. `test/terraform-drift.test.ts` keeps the default package version in step with the package version.
+**Release.** The template and the module name the package `https://complytrainconnectors.blob.core.windows.net/azure/<version>/released-package.zip`; the compiled template is published next to it as `azure/<version>/connector.json` and `azure/latest/connector.json`, and the module is the git tag `azure-v<version>`. `test/terraform-drift.test.ts` keeps the default package version in step with the package version. The workflow `release-azure.yml` publishes them when the tag `azure-v<version>` is pushed (the storage account and the publishing identity are `distribution/azure/`).
