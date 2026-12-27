@@ -13,13 +13,21 @@ Description: >-
 #
 # Then set the repository variable AWS_RELEASE_ROLE_ARN to the RoleArn output. The aws-release environment
 # accepts deployments from aws-v* tags only (repository settings), so a branch cannot publish.
+#
+# The repository uses GitHub's immutable subject claim: its tokens name the owner and the repository by
+# name and id (repo:<owner>@<owner id>/<repo>@<repo id>), so a repository renamed or re-created under the
+# same name cannot assume the role. Read the prefix with:
+#
+#   gh api repos/skylen-corp/complytrain-control-connectors/actions/oidc/customization/sub --jq .sub_claim_prefix
 
 Parameters:
-  Repository:
+  SubjectPrefix:
     Type: String
-    Default: skylen-corp/complytrain-control-connectors
-    AllowedPattern: '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
-    Description: The GitHub repository whose release workflow may publish.
+    Default: repo:skylen-corp@230693845/complytrain-control-connectors@1491321129
+    AllowedPattern: '^repo:[A-Za-z0-9_.-]+@[0-9]+/[A-Za-z0-9_.-]+@[0-9]+$'
+    Description: >-
+      The immutable subject prefix of the GitHub repository whose release workflow may publish
+      (sub_claim_prefix of its OIDC subject customization).
   Environment:
     Type: String
     Default: aws-release
@@ -50,7 +58,7 @@ Resources:
             Condition:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
-                token.actions.githubusercontent.com:sub: !Sub 'repo:${Repository}:environment:${Environment}'
+                token.actions.githubusercontent.com:sub: !Sub '${SubjectPrefix}:environment:${Environment}'
       Policies:
         - PolicyName: write-release-files
           PolicyDocument:
