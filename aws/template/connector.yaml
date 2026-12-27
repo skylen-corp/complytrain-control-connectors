@@ -89,7 +89,7 @@ Mappings:
   Release:
     Code:
       # The Lambda bundle of this release, in the region's public release bucket.
-      Key: aws/1.0.0/connector-lambda.zip
+      Key: aws/0.9.0/connector-lambda.zip
 
 Resources:
   # ---------------------------------------------------------------- state
@@ -157,10 +157,13 @@ Resources:
             Statement:
               - Sid: ReadControlFindings
                 Effect: Allow
-                Action:
-                  - securityhub:GetFindings
-                  - securityhub:BatchGetSecurityControls
+                Action: securityhub:GetFindings
                 Resource: !Sub 'arn:${AWS::Partition}:securityhub:${AWS::Region}:${AWS::AccountId}:hub/default'
+              # BatchGetSecurityControls has no resource type: IAM only grants it on '*'.
+              - Sid: ReadControlDefinitions
+                Effect: Allow
+                Action: securityhub:BatchGetSecurityControls
+                Resource: '*'
               - Sid: ReEvaluateOwnConfigRules
                 Effect: Allow
                 Action: config:StartConfigRulesEvaluation

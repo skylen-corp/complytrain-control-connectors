@@ -25,8 +25,15 @@ resource "aws_iam_role_policy" "worker_read_security_hub" {
       {
         Sid      = "ReadControlFindings"
         Effect   = "Allow"
-        Action   = ["securityhub:GetFindings", "securityhub:BatchGetSecurityControls"]
+        Action   = "securityhub:GetFindings"
         Resource = "arn:${local.partition}:securityhub:${local.region}:${local.account_id}:hub/default"
+      },
+      {
+        # BatchGetSecurityControls has no resource type: IAM only grants it on "*".
+        Sid      = "ReadControlDefinitions"
+        Effect   = "Allow"
+        Action   = "securityhub:BatchGetSecurityControls"
+        Resource = "*"
       },
       {
         Sid      = "ReEvaluateOwnConfigRules"

@@ -46,7 +46,7 @@ describe('enrollment', () => {
             assert.deepEqual(standIn.enrollments, [{
                 token: ENROLLMENT_TOKEN,
                 cloud: { provider: 'azure', accountId: TENANT_ID },
-                connector: { platform: 'azure', version: '1.0.0', protocolVersion: PROTOCOL_VERSION }
+                connector: { platform: 'azure', version: '0.9.0', protocolVersion: PROTOCOL_VERSION }
             }]);
             const [stored] = written(handler);
             assert.equal(stored?.['producerCode'], PRODUCER);

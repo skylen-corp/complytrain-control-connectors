@@ -82,7 +82,7 @@ export function catalogueText(routes: GeneratedRoute[], retrieved: string): stri
     return [
         '{',
         '  "schemaVersion": 1,',
-        '  "pack": { "code": "azure-security-controls", "version": "1.0.0" },',
+        '  "pack": { "code": "azure-security-controls", "version": "0.9.0" },',
         `  "source": { "url": "${SOURCE}", "retrieved": "${retrieved}", "generator": "${GENERATOR}" },`,
         '  "routes": [',
         routes.map(route => `    ${JSON.stringify(route)}`).join(',\n'),

@@ -66,7 +66,7 @@ param allowPolicyEvaluation bool = true
 @description('The Function App package. The default is this release\'s; change it only to run a build of your own.')
 // The release is published in Azure's public cloud, which is the only one the connector supports.
 #disable-next-line no-hardcoded-env-urls
-param packageUri string = 'https://complytrainconnectors.blob.core.windows.net/azure/1.0.0/released-package.zip'
+param packageUri string = 'https://complytrainconnectors.blob.core.windows.net/azure/0.9.0/released-package.zip'
 
 // One install per resource group: the names below are derived from it, so a second deployment updates the first.
 var installId = uniqueString(hostSubscriptionId, hostResourceGroupName)

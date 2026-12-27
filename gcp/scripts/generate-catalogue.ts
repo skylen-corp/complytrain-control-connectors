@@ -430,7 +430,7 @@ const retrieved = new Date().toISOString().slice(0, 10);
 writeFileSync(out, [
     '{',
     '  "schemaVersion": 1,',
-    '  "pack": { "code": "gcp-security-controls", "version": "1.0.0" },',
+    '  "pack": { "code": "gcp-security-controls", "version": "0.9.0" },',
     `  "source": { "url": "${SOURCE}", "assetTypesUrl": "${TYPES_SOURCE}", "retrieved": "${retrieved}", "generator": "gcp/scripts/generate-catalogue.ts" },`,
     '  "routes": [',
     sorted.map(category => `    ${route(category)}`).join(',\n'),

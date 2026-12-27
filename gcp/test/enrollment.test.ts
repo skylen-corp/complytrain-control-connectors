@@ -65,7 +65,7 @@ describe('enrollment', () => {
             assert.deepEqual(standIn.enrollments, [{
                 token: ENROLLMENT_TOKEN,
                 cloud: { provider: 'gcp', accountId: ORGANIZATION },
-                connector: { platform: 'gcp', version: '1.0.0', protocolVersion: PROTOCOL_VERSION }
+                connector: { platform: 'gcp', version: '0.9.0', protocolVersion: PROTOCOL_VERSION }
             }]);
             const [stored] = added();
             assert.equal(stored?.['producerCode'], PRODUCER);

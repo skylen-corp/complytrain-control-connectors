@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pack": { "code": "aws-security-controls", "version": "1.0.0" },
+  "pack": { "code": "aws-security-controls", "version": "0.9.0" },
   "source": { "url": "https://docs.aws.amazon.com/securityhub/latest/userguide/securityhub-controls-reference.html", "retrieved": "2026-12-11", "generator": "aws/scripts/generate-catalogue.ts" },
   "routes": [
     {"implementationCode":"AWS-Account.1","checks":[{"engine":"security-hub","checkId":"Account.1"}],"targetKinds":["aws"],"scopeDimensions":[],"optionalDimensions":["aws_account","aws_ou","region"]},

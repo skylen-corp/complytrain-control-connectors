@@ -23,6 +23,18 @@ describe('routing catalogue', () => {
         assert.equal(findRoute(catalogue, 'S3.1'), null);
     });
 
+    it('finds the route of an implementation that carries its target code, and no route by a shared beginning', () => {
+        // Arrange
+        const catalogue = parseRoutingCatalogue(structuredClone(valid), engines);
+
+        // Act and assert: ComplyTrain names an implementation <recipe code>.<target code>.
+        assert.equal(findRoute(catalogue, 'AWS-IAM-6.123456789012')?.implementationCode, 'AWS-IAM-6');
+        assert.equal(findRoute(catalogue, 'AWS-S3-1.prod.eu-north-1')?.implementationCode, 'AWS-S3-1');
+        assert.equal(findRoute(catalogue, 'AWS-IAM-60'), null);
+        assert.equal(findRoute(catalogue, 'AWS-IAM-60.123456789012'), null);
+        assert.equal(findRoute(catalogue, 'AWS-IAM'), null);
+    });
+
     it('refuses at load what would fail when a control comes due', () => {
         const mutate = (change: (c: typeof valid) => void): unknown => {
             const copy = structuredClone(valid);
@@ -37,6 +49,7 @@ describe('routing catalogue', () => {
             ['no checks', mutate(c => { c.routes[0]!.checks = []; })],
             ['the same check twice', mutate(c => { c.routes[1]!.checks[1] = { engine: 'security-hub', checkId: 'IAM.6' }; })],
             ['an implementation routed twice', mutate(c => { c.routes[1]!.implementationCode = 'AWS-S3-1'; })],
+            ['a route code that begins with another and a dot', mutate(c => { c.routes[1]!.implementationCode = 'AWS-S3-1.x'; })],
             ['no target kinds', mutate(c => { c.routes[0]!.targetKinds = []; })],
             ['duplicate dimension', mutate(c => { c.routes[0]!.scopeDimensions = ['region', 'region']; })],
             ['a dimension both required and optional', mutate(c => { Object.assign(c.routes[0]!, { scopeDimensions: ['aws_account'], optionalDimensions: ['aws_account'] }); })],

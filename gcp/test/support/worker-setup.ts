@@ -18,7 +18,7 @@ const SHIPPED = loadCatalogue();
 /** A routing catalogue for the tests: ComplyTrain controls on the detectors the documented examples show, counted as the shipped catalogue counts them. */
 export const TEST_CATALOGUE = loadCatalogue({
     schemaVersion: 1,
-    pack: { code: 'gcp-security-controls', version: '1.0.0' },
+    pack: { code: 'gcp-security-controls', version: '0.9.0' },
     routes: ['API_KEY_APIS_UNRESTRICTED', 'OPEN_FIREWALL', 'ADMIN_SERVICE_ACCOUNT', 'ALLOYDB_AUTO_BACKUP_DISABLED'].map(category => ({
         implementationCode: `GCP-${category}`,
         checks: [{ engine: 'security-command-center', checkId: category, availability: SHIPPED.availability.get(category), assets: SHIPPED.counting.get(category) }],
@@ -56,7 +56,7 @@ export function workerDeps(replay: GoogleReplay, complyTrainUrl: string, env: Pa
         clients: replayedClients(replay, FAST_RETRY),
         complyTrain: new ComplyTrainClient({ baseUrl: complyTrainUrl, userAgent: 'complytrain-gcp-connector/test', retry: FAST_RETRY }),
         catalogue: TEST_CATALOGUE,
-        connectorVersion: '1.0.0',
+        connectorVersion: '0.9.0',
         logger: capturingLogger()
     };
 }

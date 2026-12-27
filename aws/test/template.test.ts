@@ -97,6 +97,9 @@ describe('the CloudFormation template', () => {
             'secretsmanager:PutSecretValue'
         ]);
         assert.match(template, /Action: scheduler:CreateSchedule\n\s+Resource: !Sub 'arn:\$\{AWS::Partition\}:scheduler:\$\{AWS::Region\}:\$\{AWS::AccountId\}:schedule\/\$\{ScheduleGroup\}\/\*'/);
+        assert.match(template, /Action: securityhub:GetFindings\n\s+Resource: !Sub 'arn:\$\{AWS::Partition\}:securityhub:\$\{AWS::Region\}:\$\{AWS::AccountId\}:hub\/default'/);
+        // BatchGetSecurityControls has no resource type, so IAM refuses it on any narrower resource.
+        assert.match(template, /Action: securityhub:BatchGetSecurityControls\n\s+Resource: '\*'/);
         assert.match(template, /Action: config:StartConfigRulesEvaluation\n\s+Resource: !Sub 'arn:\$\{AWS::Partition\}:config:\*:\$\{AWS::AccountId\}:config-rule\/\*'/);
         assert.match(template, /Action: iam:PassRole\n\s+Resource: !GetAtt SchedulerRole\.Arn\n\s+Condition:\n\s+StringEquals:\n\s+iam:PassedToService: scheduler\.amazonaws\.com/);
     });
