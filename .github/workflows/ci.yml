@@ -49,8 +49,8 @@ jobs:
           "$RUNNER_TEMP/cfn-lint/bin/pip" install --quiet cfn-lint==1.63.0
       - name: Lint the template
         run: '"$RUNNER_TEMP/cfn-lint/bin/cfn-lint" aws/template/connector.yaml'
-      - name: Lint the release bucket and publisher templates
-        run: '"$RUNNER_TEMP/cfn-lint/bin/cfn-lint" distribution/aws/release-bucket.yaml distribution/aws/release-publisher.yaml'
+      - name: Lint the release bucket, publisher and sandbox templates
+        run: '"$RUNNER_TEMP/cfn-lint/bin/cfn-lint" distribution/aws/release-bucket.yaml distribution/aws/release-publisher.yaml distribution/aws/sandbox/security-hub.yaml distribution/aws/sandbox/cost-budget.yaml'
 
   aws-terraform:
     name: AWS Terraform module (fmt, validate, tflint, checkov)
