@@ -1,0 +1,31 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  ComplyTrain connectors sandbox (account 820036861072): Security Hub CSPM with the AWS Foundational Security
+  Best Practices standard, which the AWS connector reads. Its cost budget is cost-budget.yaml, in us-east-1.
+
+# Deploy in the Control Tower home region (eu-north-1). Control Tower already records AWS Config there, which
+# Security Hub's controls need, and its Sandbox guardrails forbid a second recorder.
+#
+#   aws cloudformation deploy --profile complytrain-connectors-sandbox --region eu-north-1 \
+#     --stack-name complytrain-connectors-sandbox-security-hub \
+#     --template-file distribution/aws/sandbox/security-hub.yaml
+
+Resources:
+  Hub:
+    Type: AWS::SecurityHub::Hub
+    Properties:
+      # Only the standard below: the default standards add CIS checks the sandbox does not need.
+      EnableDefaultStandards: false
+      # One finding per control across standards, which is what the connector reads.
+      ControlFindingGenerator: SECURITY_CONTROL
+      AutoEnableControls: true
+
+  FoundationalBestPractices:
+    Type: AWS::SecurityHub::Standard
+    DependsOn: Hub
+    Properties:
+      StandardsArn: !Sub 'arn:${AWS::Partition}:securityhub:${AWS::Region}::standards/aws-foundational-security-best-practices/v/1.0.0'
+
+Outputs:
+  HubArn:
+    Value: !Ref Hub
