@@ -73,7 +73,7 @@ variable "enrollment_token" {
 }
 
 module "complytrain_connector" {
-  source = "git::https://github.com/skylen-corp/complytrain-control-connectors.git//aws/terraform?ref=aws-v1.0.0"
+  source = "git::https://github.com/skylen-corp/complytrain-control-connectors.git//aws/terraform?ref=aws-v0.9.0"
 
   api_url          = "https://acme.api.complytrain.net"
   producer_code    = "aws-prod"
@@ -189,7 +189,7 @@ The worker function's role:
 | Permission | Resource | Why |
 |---|---|---|
 | `securityhub:GetFindings` | this account's hub | Read control findings. |
-| `securityhub:BatchGetSecurityControls` | this account's hub | Say *why* a control has no findings (disabled or unknown). |
+| `securityhub:BatchGetSecurityControls` | `*` (the action has no finer resource) | Say *why* a control has no findings (disabled or unknown). |
 | `config:StartConfigRulesEvaluation` | Config rules of this account, any region | Ask for a fresh evaluation on "Re-evaluate now". The only action that does more than read; it changes no resource. |
 | `organizations:ListAccountsForParent`, `organizations:ListOrganizationalUnitsForParent` | `*` (Organizations has no finer resource for these) | Resolve an organisational unit (the `OrganizationalUnitIds` parameter, or a target's `aws_ou`) to its accounts, nested units included. Read only. Where this account may not read Organizations, AWS refuses it and the connector says so; scope by account instead. |
 | `secretsmanager:GetSecretValue`, `secretsmanager:PutSecretValue` | the stack's secret only | Keep the credentials. |

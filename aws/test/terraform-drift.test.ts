@@ -126,8 +126,8 @@ resource "aws_iam_role" "scheduler" {`],
         },
         {
             what: 'a different release bundle',
-            module: ['main.tf', 'release_version = "1.0.0"', 'release_version = "0.9.0"'],
-            expect: /Code\.S3Key is "aws\/1\.0\.0\/connector-lambda\.zip" in the template, s3_key is "aws\/0\.9\.0\/connector-lambda\.zip" in the module/
+            module: ['main.tf', 'release_version = "0.9.0"', 'release_version = "0.9.1"'],
+            expect: /Code\.S3Key is "aws\/0\.9\.0\/connector-lambda\.zip" in the template, s3_key is "aws\/0\.9\.1\/connector-lambda\.zip" in the module/
         },
         {
             what: 'a module argument the template has no counterpart for',

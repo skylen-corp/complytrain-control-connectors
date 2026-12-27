@@ -146,12 +146,12 @@ variable "region" {
 variable "image" {
   description = "The connector image. The default is this release's image; set it to a copy in your own Artifact Registry if your organisation policy restricts image sources (see the README)."
   type        = string
-  default     = "ghcr.io/skylen-corp/complytrain-gcp-connector:1.0.0"
+  default     = "ghcr.io/skylen-corp/complytrain-gcp-connector:0.9.0"
   nullable    = false
 
   validation {
     condition     = can(regex("^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+(:[A-Za-z0-9._-]+|@sha256:[0-9a-f]{64})$", var.image))
-    error_message = "image must name a registry, a repository and a tag or digest, e.g. europe-west3-docker.pkg.dev/acme-security/connectors/complytrain-gcp-connector:1.0.0."
+    error_message = "image must name a registry, a repository and a tag or digest, e.g. europe-west3-docker.pkg.dev/acme-security/connectors/complytrain-gcp-connector:0.9.0."
   }
 }
 

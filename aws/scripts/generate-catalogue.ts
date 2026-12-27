@@ -54,7 +54,7 @@ const route = (id: string) => JSON.stringify({
 writeFileSync(out, [
     '{',
     '  "schemaVersion": 1,',
-    '  "pack": { "code": "aws-security-controls", "version": "1.0.0" },',
+    '  "pack": { "code": "aws-security-controls", "version": "0.9.0" },',
     `  "source": { "url": "${SOURCE}", "retrieved": "${new Date().toISOString().slice(0, 10)}", "generator": "aws/scripts/generate-catalogue.ts" },`,
     '  "routes": [',
     sorted.map(id => `    ${route(id)}`).join(',\n'),

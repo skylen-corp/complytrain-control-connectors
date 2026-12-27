@@ -1,6 +1,6 @@
 {
   "name": "@complytrain/control-connector-gcp",
-  "version": "1.0.0",
+  "version": "0.9.0",
   "private": true,
   "description": "The ComplyTrain control connector for Google Cloud: a Cloud Run job that reads Security Command Center findings and reports them to ComplyTrain, installed with Terraform.",
   "license": "Apache-2.0",
@@ -16,7 +16,7 @@
     "generate:catalogue": "node scripts/generate-catalogue.ts"
   },
   "dependencies": {
-    "@complytrain/control-connector-core": "0.3.0",
+    "@complytrain/control-connector-core": "0.3.1",
     "@google-cloud/firestore-api": "0.8.1",
     "@google-cloud/run": "4.4.1",
     "@google-cloud/secret-manager": "8.1.1",

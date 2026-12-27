@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.50.24.23643",
-      "templateHash": "6114559527393351839"
+      "templateHash": "7951724889192291335"
     },
     "description": "ComplyTrain control connector: reads Defender for Cloud and Azure Policy results and reports them to ComplyTrain."
   },
@@ -104,7 +104,7 @@
     },
     "packageUri": {
       "type": "string",
-      "defaultValue": "https://complytrainconnectors.blob.core.windows.net/azure/1.0.0/released-package.zip",
+      "defaultValue": "https://complytrainconnectors.blob.core.windows.net/azure/0.9.0/released-package.zip",
       "metadata": {
         "description": "The Function App package. The default is this release's; change it only to run a build of your own."
       }

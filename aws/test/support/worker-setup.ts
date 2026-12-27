@@ -15,7 +15,7 @@ export const ENROLLMENT_TOKEN = 'ctet_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 /** A routing catalogue for the tests: two ComplyTrain controls on Security Hub controls. */
 export const TEST_CATALOGUE = loadCatalogue({
     schemaVersion: 1,
-    pack: { code: 'aws-security-controls', version: '1.0.0' },
+    pack: { code: 'aws-security-controls', version: '0.9.0' },
     routes: [
         { implementationCode: 'AWS-CLOUDTRAIL-2', checks: [{ engine: 'security-hub', checkId: 'CloudTrail.2' }], targetKinds: ['aws'], scopeDimensions: ['aws_account'] },
         { implementationCode: 'AWS-IAM-4', checks: [{ engine: 'security-hub', checkId: 'IAM.4' }], targetKinds: ['aws'], scopeDimensions: [] }
@@ -47,7 +47,7 @@ export function workerDeps(handler: ReplayHandler, complyTrainUrl: string, env: 
         clients,
         complyTrain: new ComplyTrainClient({ baseUrl: complyTrainUrl, userAgent: 'complytrain-aws-connector/test', retry: FAST_RETRY }),
         catalogue: TEST_CATALOGUE,
-        connectorVersion: '1.0.0',
+        connectorVersion: '0.9.0',
         logger: capturingLogger(),
         resolver: new AccountResolver(clients.organizations)
     };

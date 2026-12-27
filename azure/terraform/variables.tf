@@ -123,7 +123,7 @@ variable "allow_policy_evaluation" {
 variable "package_uri" {
   description = "The Function App package. The default is this release's; change it only to run a build of your own."
   type        = string
-  default     = "https://complytrainconnectors.blob.core.windows.net/azure/1.0.0/released-package.zip"
+  default     = "https://complytrainconnectors.blob.core.windows.net/azure/0.9.0/released-package.zip"
   nullable    = false
 
   validation {

@@ -42,7 +42,7 @@ variable "enrollment_token" {
 }
 
 module "complytrain_connector" {
-  source = "git::https://github.com/skylen-corp/complytrain-control-connectors.git//gcp/terraform?ref=gcp-v1.0.0"
+  source = "git::https://github.com/skylen-corp/complytrain-control-connectors.git//gcp/terraform?ref=gcp-v0.9.0"
 
   api_url          = "https://acme.api.complytrain.net"
   producer_code    = "gcp-prod"
@@ -237,7 +237,7 @@ Typical cost is small: a Cloud Run job execution of a few seconds every minute (
 
 The job and the service run the connector image `ghcr.io/skylen-corp/complytrain-gcp-connector:<version>`: one ES module bundle of the connector on Google's distroless Node.js 24 image (Debian 13), pinned by digest, running as the unprivileged `nonroot` user, with no shell or package manager. The image carries the licence and the notices of every bundled package.
 
-Cloud Run can run public images from **Artifact Registry**, **Docker Hub** and **GitHub Container Registry** directly; it caches Docker Hub and GitHub Container Registry images for up to an hour. Images in any other registry, and the same images under an organisation policy that restricts where images may come from, need an **Artifact Registry remote repository** in front of GitHub Container Registry, which Google also recommends for higher availability (https://cloud.google.com/run/docs/deploying#images). Create one and set `image` to the image's path through it, e.g. `europe-west3-docker.pkg.dev/acme-security/ghcr/skylen-corp/complytrain-gcp-connector:1.0.0`.
+Cloud Run can run public images from **Artifact Registry**, **Docker Hub** and **GitHub Container Registry** directly; it caches Docker Hub and GitHub Container Registry images for up to an hour. Images in any other registry, and the same images under an organisation policy that restricts where images may come from, need an **Artifact Registry remote repository** in front of GitHub Container Registry, which Google also recommends for higher availability (https://cloud.google.com/run/docs/deploying#images). Create one and set `image` to the image's path through it, e.g. `europe-west3-docker.pkg.dev/acme-security/ghcr/skylen-corp/complytrain-gcp-connector:0.9.0`.
 
 ## Operating the connector
 

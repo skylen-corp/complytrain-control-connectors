@@ -193,6 +193,7 @@ describe('running the work list', () => {
 
     it('routes each item by its implementation, not its control: two recipes of one control run their own checks', async () => {
         // Arrange: one cloud-neutral control with two recipes, and a route that only the control code would find.
+        // ComplyTrain names a target's implementation <recipe code>.<target code>; AWS-S3.10 shares only a beginning with AWS-S3.1.
         const checksRead: string[] = [];
         const engine: CheckEngine = {
             name: 'fixed', supports: () => true, requestFresh: async () => ({ mode: 'unavailable' }),
@@ -210,7 +211,7 @@ describe('running the work list', () => {
             ...base, bindingId, implementationCode, kind: 'occurrence', occurrenceId: randomUUID(), scheduledDate: '2026-12-10', daysOpen: 0
         });
         const standIn = await startComplyTrainStandIn({
-            ...credentials, work: [item('b-s3-1', 'AWS-S3.1'), item('b-s3-8', 'AWS-S3.8'), item('b-unrouted', 'AWS-S3.99')]
+            ...credentials, work: [item('b-s3-1', 'AWS-S3.1'), item('b-s3-8', 'AWS-S3.8.aws-prod'), item('b-unrouted', 'AWS-S3.99'), item('b-s3-10', 'AWS-S3.10.aws-prod')]
         });
         try {
             // Act
@@ -218,7 +219,7 @@ describe('running the work list', () => {
 
             // Assert
             assert.deepEqual(checksRead, ['S3.1', 'S3.8']);
-            assert.deepEqual(result.outcomes.map(o => o.status), ['reported', 'reported', 'not_assessed']);
+            assert.deepEqual(result.outcomes.map(o => o.status), ['reported', 'reported', 'not_assessed', 'not_assessed']);
             const unrouted = standIn.reports.find(r => r.bindingId === 'b-unrouted')?.report;
             assert.equal(unrouted?.conclusion,
                 `Not assessed. This connector release (pack aws-security-controls 1.0.0) has no route for implementation AWS-S3.99 of control ${base.controlCode}.`);

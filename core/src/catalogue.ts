@@ -125,9 +125,25 @@ export function parseRoutingCatalogue(json: unknown, engineNames: readonly strin
         };
     });
 
+    for (const route of parsed) {
+        const longer = parsed.find(other => other.implementationCode.startsWith(`${route.implementationCode}.`));
+        if (longer) {
+            throw new CatalogueError(`implementation ${longer.implementationCode} begins with route ${route.implementationCode} and a dot, so a target's implementation of ${route.implementationCode} could be routed to either`);
+        }
+    }
+
     return { schemaVersion: CATALOGUE_SCHEMA_VERSION, pack: { code: pack['code'], version: pack['version'] }, routes: parsed };
 }
 
+/**
+ * The route that answers an implementation. ComplyTrain names an implementation
+ * after the recipe it was activated from, followed by a dot and its target's
+ * code when it has a target (`AWS-S3.1.prod-account`), so the route is the one
+ * whose code is the whole implementation code or the part before that dot.
+ * parseRoutingCatalogue refuses a catalogue in which one route's code begins
+ * with another's and a dot, so at most one route answers.
+ */
 export function findRoute(catalogue: RoutingCatalogue, implementationCode: string): ControlRoute | null {
-    return catalogue.routes.find(route => route.implementationCode === implementationCode) ?? null;
+    return catalogue.routes.find(route => implementationCode === route.implementationCode
+        || implementationCode.startsWith(`${route.implementationCode}.`)) ?? null;
 }

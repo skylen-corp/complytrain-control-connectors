@@ -20,7 +20,7 @@ export const TRIGGER_URL = 'https://ct-connector-abc123.azurewebsites.net/api/tr
 /** A routing catalogue for the tests: one control on a Defender for Cloud recommendation alone, one with its policy too. */
 export const TEST_CATALOGUE = loadCatalogue({
     schemaVersion: 1,
-    pack: { code: 'azure-security-controls', version: '1.0.0' },
+    pack: { code: 'azure-security-controls', version: '0.9.0' },
     routes: [
         {
             implementationCode: `AZ-${ASSESSMENT_KEY}`, checks: [{ engine: 'defender-for-cloud', checkId: ASSESSMENT_KEY }],
@@ -61,7 +61,7 @@ export function workerDeps(handler: ReplayHandler, complyTrainUrl: string, env: 
         clients,
         complyTrain: new ComplyTrainClient({ baseUrl: complyTrainUrl, userAgent: 'complytrain-azure-connector/test', retry: FAST_RETRY }),
         catalogue: TEST_CATALOGUE,
-        connectorVersion: '1.0.0',
+        connectorVersion: '0.9.0',
         logger: capturingLogger(),
         resolver: new SubscriptionResolver(clients.resourceGraph, environment.installScope.managementGroupId)
     };

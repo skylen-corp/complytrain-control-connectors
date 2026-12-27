@@ -110,7 +110,7 @@ describe('shipped catalogue', () => {
         // Arrange
         const withAssets = (assets: unknown) => ({
             schemaVersion: 1,
-            pack: { code: 'gcp-security-controls', version: '1.0.0' },
+            pack: { code: 'gcp-security-controls', version: '0.9.0' },
             routes: [{ implementationCode: 'GCP-X', checks: [{ engine: 'security-command-center', checkId: 'X', availability: 'any_activation', ...(assets === undefined ? {} : { assets }) }], targetKinds: ['gcp'], scopeDimensions: [] }]
         });
 
@@ -151,7 +151,7 @@ describe('shipped catalogue', () => {
         // Arrange
         const withAvailability = (availability: unknown) => ({
             schemaVersion: 1,
-            pack: { code: 'gcp-security-controls', version: '1.0.0' },
+            pack: { code: 'gcp-security-controls', version: '0.9.0' },
             routes: [{
                 implementationCode: 'GCP-X', targetKinds: ['gcp'], scopeDimensions: [],
                 checks: [{ engine: 'security-command-center', checkId: 'X', assets: { types: ['compute.googleapis.com/Firewall'], counting: 'exact' }, ...(availability === undefined ? {} : { availability }) }]
@@ -169,7 +169,7 @@ describe('shipped catalogue', () => {
         // Act / Assert
         assert.throws(() => loadCatalogue({
             schemaVersion: 1,
-            pack: { code: 'gcp-security-controls', version: '1.0.0' },
+            pack: { code: 'gcp-security-controls', version: '0.9.0' },
             routes: [{ implementationCode: 'GCP-X', checks: [{ engine: 'security-hub', checkId: 'S3.1', availability: 'any_activation', assets: { types: ['compute.googleapis.com/Firewall'], counting: 'exact' } }], targetKinds: ['gcp'], scopeDimensions: [] }]
         }));
     });

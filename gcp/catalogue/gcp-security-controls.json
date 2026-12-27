@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pack": { "code": "gcp-security-controls", "version": "1.0.0" },
+  "pack": { "code": "gcp-security-controls", "version": "0.9.0" },
   "source": { "url": "https://cloud.google.com/security-command-center/docs/concepts-vulnerabilities-findings", "assetTypesUrl": "https://cloud.google.com/asset-inventory/docs/supported-asset-types", "retrieved": "2026-12-18", "generator": "gcp/scripts/generate-catalogue.ts" },
   "routes": [
     {"implementationCode":"GCP-ACCESS_TRANSPARENCY_DISABLED","checks":[{"engine":"security-command-center","checkId":"ACCESS_TRANSPARENCY_DISABLED","availability":"any_activation","assets":{"types":["cloudresourcemanager.googleapis.com/Organization"],"counting":"exact"}}],"targetKinds":["gcp"],"scopeDimensions":[],"optionalDimensions":["gcp_folder","gcp_project"]},
