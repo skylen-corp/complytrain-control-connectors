@@ -126,7 +126,7 @@ export async function runWorker(action: WorkerAction, context: LambdaContext, de
         const connector = {
             client: deps.complyTrain,
             credentials: producerCredentials(enrollment.credentials),
-            catalogue: deps.catalogue,
+            catalogues: [deps.catalogue],
             engines: [engine],
             logger: log
         };

@@ -106,7 +106,7 @@ describe('running the work list', () => {
             // Act
             const result = await runWork({
                 client: new ComplyTrainClient({ baseUrl: standIn.url, userAgent: 'runner-test' }),
-                credentials, catalogue, engines: [engine], logger: silent
+                credentials, catalogues: [catalogue], engines: [engine], logger: silent
             }, { awaiting: [recheckId] });
 
             // Assert
@@ -130,7 +130,7 @@ describe('running the work list', () => {
             // Act
             const result = await runWork({
                 client: new ComplyTrainClient({ baseUrl: standIn.url, userAgent: 'runner-test' }),
-                credentials, catalogue, engines: [engine], logger: silent
+                credentials, catalogues: [catalogue], engines: [engine], logger: silent
             });
 
             // Assert
@@ -158,7 +158,7 @@ describe('running the work list', () => {
             // Act
             await runWork({
                 client: new ComplyTrainClient({ baseUrl: standIn.url, userAgent: 'runner-test' }),
-                credentials, catalogue, engines: [engine], logger: silent
+                credentials, catalogues: [catalogue], engines: [engine], logger: silent
             });
 
             // Assert
@@ -181,7 +181,7 @@ describe('running the work list', () => {
             // Act
             await runWork({
                 client: new ComplyTrainClient({ baseUrl: standIn.url, userAgent: 'runner-test' }),
-                credentials, catalogue, engines: [engine], logger: silent
+                credentials, catalogues: [catalogue], engines: [engine], logger: silent
             });
 
             // Assert
@@ -215,7 +215,7 @@ describe('running the work list', () => {
         });
         try {
             // Act
-            const result = await runWork({ client: new ComplyTrainClient({ baseUrl: standIn.url, userAgent: 'runner-test' }), credentials, catalogue: byRecipe, engines: [engine], logger: silent });
+            const result = await runWork({ client: new ComplyTrainClient({ baseUrl: standIn.url, userAgent: 'runner-test' }), credentials, catalogues: [byRecipe], engines: [engine], logger: silent });
 
             // Assert
             assert.deepEqual(checksRead, ['S3.1', 'S3.8']);
@@ -241,7 +241,7 @@ describe('running the work list', () => {
         const optional = { ...catalogue, routes: [{ ...catalogue.routes[0]!, optionalDimensions: ['aws_account', 'region'] }] };
         try {
             // Act
-            await runWork({ client: new ComplyTrainClient({ baseUrl: standIn.url, userAgent: 'runner-test' }), credentials, catalogue: optional, engines: [engine], logger: silent });
+            await runWork({ client: new ComplyTrainClient({ baseUrl: standIn.url, userAgent: 'runner-test' }), credentials, catalogues: [optional], engines: [engine], logger: silent });
 
             // Assert: the account target is narrowed to its account; the organisation-wide one is not narrowed.
             assert.deepEqual(scopes.map(s => s.dimensions), [{ aws_account: '123456789012' }, {}]);

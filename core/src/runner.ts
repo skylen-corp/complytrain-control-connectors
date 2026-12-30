@@ -9,7 +9,7 @@
  * `resume`.
  */
 
-import { findRoute, type ControlRoute, type RoutingCatalogue } from './catalogue.ts';
+import { describePacks, findRoute, type ControlRoute, type RoutingCatalogue } from './catalogue.ts';
 import type { ComplyTrainClient, ProducerCredentials } from './client.ts';
 import type { CheckEngine, CheckReading, CheckScope } from './engine.ts';
 import { LIMITS, type ControlReport, type ControlReportResult, type Finding, type RecheckWorkItem, type WorkItem } from './protocol.ts';
@@ -31,7 +31,8 @@ export const jsonLogger: Logger = {
 export interface Connector {
     client: ComplyTrainClient;
     credentials: ProducerCredentials;
-    catalogue: RoutingCatalogue;
+    /** One per pack the release answers (parseRoutingCatalogues). */
+    catalogues: readonly RoutingCatalogue[];
     engines: CheckEngine[];
     logger?: Logger;
 }
@@ -95,10 +96,11 @@ function utcDate(at: Date): string {
     return at.toISOString().slice(0, 10);
 }
 
-function plan(item: WorkItem, catalogue: RoutingCatalogue, engines: Map<string, CheckEngine>): Plan {
-    const route = findRoute(catalogue, item.implementationCode);
+function plan(item: WorkItem, catalogues: readonly RoutingCatalogue[], engines: Map<string, CheckEngine>): Plan {
+    const route = findRoute(catalogues, item.implementationCode);
     if (!route) {
-        return { item, unroutable: `This connector release (pack ${catalogue.pack.code} ${catalogue.pack.version}) has no route for implementation ${item.implementationCode} of control ${item.controlCode}.` };
+        const packs = catalogues.length === 1 ? `pack ${describePacks(catalogues)}` : `packs ${describePacks(catalogues)}`;
+        return { item, unroutable: `This connector release (${packs}) has no route for implementation ${item.implementationCode} of control ${item.controlCode}.` };
     }
     if (item.targetKind === null || !route.targetKinds.includes(item.targetKind)) {
         return { item, unroutable: `Implementation ${item.implementationCode} is evaluated on targets of kind ${route.targetKinds.join(' or ')}, and this binding's target is ${item.targetKind ?? 'not set'}.` };
@@ -188,7 +190,7 @@ export async function runWork(connector: Connector, options: RunOptions = {}): P
     const resumedNotBefore = options.resume ? new Date(options.resume.notBefore) : null;
 
     const { work } = await connector.client.listWork(connector.credentials, { includeRechecks: true, ...call });
-    const plans = work.map(item => plan(item, connector.catalogue, engines));
+    const plans = work.map(item => plan(item, connector.catalogues, engines));
     const outcomes: ItemOutcome[] = [];
 
     // Re-checks seen for the first time: ask each engine to evaluate again.
