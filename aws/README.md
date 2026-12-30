@@ -77,7 +77,7 @@ variable "enrollment_token" {
 }
 
 module "complytrain_connector" {
-  source = "git::https://github.com/skylen-corp/complytrain-control-connectors.git//aws/terraform?ref=aws-v0.9.0"
+  source = "git::https://github.com/skylen-corp/complytrain-control-connectors.git//aws/terraform?ref=aws-v0.9.1"
 
   api_url          = "https://acme.api.complytrain.net"
   producer_code    = "aws-prod"
