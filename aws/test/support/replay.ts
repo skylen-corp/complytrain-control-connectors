@@ -5,7 +5,11 @@
  * handler. Everything up to the wire stays the SDK's own: it serialises and
  * signs each request, and parses, retries and paginates on the responses. Only
  * the network round trip is replaced, by AWS's documented example responses
- * (see test/fixtures/SOURCES.md), queued per operation by the test.
+ * or responses captured from the sandbox account (see test/fixtures/SOURCES.md),
+ * queued per operation by the test.
+ *
+ * AWS Assurance speaks Smithy RPC v2 CBOR: its requests are decoded from CBOR
+ * for the test to read, and its captured responses are sent back byte for byte.
  *
  * Every request is recorded with its operation name and decoded body, so a
  * test can assert what the connector asked AWS for.
@@ -13,6 +17,7 @@
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { cbor } from '@smithy/core/cbor';
 
 export interface ReplayedRequest {
     /** e.g. `GetFindings`, `PutItem`, `StartConfigRulesEvaluation`. */
@@ -28,8 +33,16 @@ export interface ReplayedRequest {
 
 export interface Reply {
     status: number;
+    /** JSON, or the exact bytes of a CBOR response. */
     body?: unknown;
     headers?: Record<string, string>;
+}
+
+/** Smithy RPC v2 protocols name the operation in the path: `/service/<service>/operation/<operation>`. */
+const RPC_V2_PATH = /^\/service\/[A-Za-z0-9]+\/operation\/([A-Za-z0-9]+)$/;
+
+function isCbor(headers: Record<string, string>): boolean {
+    return Object.entries(headers).some(([k, v]) => k.toLowerCase() === 'smithy-protocol' && v === 'rpc-v2-cbor');
 }
 
 interface SdkRequest {
@@ -51,6 +64,8 @@ const REST_OPERATIONS: Array<[string, RegExp, string]> = [
 function operationOf(request: SdkRequest): string {
     const target = Object.entries(request.headers).find(([k]) => k.toLowerCase() === 'x-amz-target')?.[1];
     if (target) return target.split('.').pop() as string;
+    const rpc = RPC_V2_PATH.exec(request.path);
+    if (request.method === 'POST' && rpc) return rpc[1] as string;
     for (const [method, path, name] of REST_OPERATIONS) {
         if (request.method === method && path.test(request.path)) return name;
     }
@@ -93,17 +108,31 @@ export class ReplayHandler {
 
     async handle(request: SdkRequest): Promise<{ response: { statusCode: number; headers: Record<string, string>; body: Uint8Array } }> {
         const operation = operationOf(request);
-        const body = bodyText(request.body);
+        const cborRequest = isCbor(request.headers);
+        const body = cborRequest ? '' : bodyText(request.body);
         let json: Record<string, unknown> | null = null;
-        try {
-            json = body ? JSON.parse(body) as Record<string, unknown> : null;
-        } catch {
-            json = null;
+        if (cborRequest) {
+            json = request.body instanceof Uint8Array && request.body.byteLength > 0 ? cbor.deserialize(request.body) as Record<string, unknown> : null;
+        } else {
+            try {
+                json = body ? JSON.parse(body) as Record<string, unknown> : null;
+            } catch {
+                json = null;
+            }
         }
         this.requests.push({ operation, hostname: request.hostname, method: request.method, path: request.path, headers: request.headers, body, json });
 
         const reply = this.queues.get(operation)?.shift();
         if (!reply) throw new Error(`No reply queued for ${operation}`);
+        if (reply.body instanceof Uint8Array) {
+            return {
+                response: {
+                    statusCode: reply.status,
+                    headers: { 'content-type': 'application/cbor', 'smithy-protocol': 'rpc-v2-cbor', 'x-amzn-requestid': 'replayed-request', ...reply.headers },
+                    body: reply.body
+                }
+            };
+        }
         const payload = reply.body === undefined ? '' : typeof reply.body === 'string' ? reply.body : JSON.stringify(reply.body);
         return {
             response: {
@@ -131,4 +160,17 @@ export function jsonError(status: number, type: string, message: string): Reply 
 /** A REST-JSON error (Security Hub, Scheduler, Lambda): the type in X-Amzn-ErrorType, the message in the body. */
 export function restError(status: number, type: string, message: string): Reply {
     return { status, headers: { 'x-amzn-errortype': type }, body: { Code: type, Message: message } };
+}
+
+/** A response captured from the sandbox account as base64 CBOR (scripts/capture-assurance.ts), replayed byte for byte. */
+export function capturedCbor(name: string): Reply {
+    return { status: 200, body: new Uint8Array(Buffer.from(readFileSync(`${FIXTURES}${name}`, 'utf8').trim(), 'base64')) };
+}
+
+/**
+ * A Smithy RPC v2 CBOR error (AWS Assurance): the shape the protocol defines,
+ * `__type` naming the error shape and `message`, encoded as CBOR.
+ */
+export function cborError(status: number, type: string, message: string): Reply {
+    return { status, body: cbor.serialize({ __type: type, message }) };
 }

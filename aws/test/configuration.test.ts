@@ -19,7 +19,8 @@ const WORKER_ENV = {
     SCHEDULE_GROUP: 'ComplyTrainControlConnector-ScheduleGroup-EXAMPLE',
     SCHEDULER_ROLE_ARN: 'arn:aws:iam::123456789012:role/ComplyTrainControlConnector-SchedulerRole-EXAMPLE',
     RECHECK_WAIT_SECONDS: '600',
-    INSTALLED_WITH: 'cloudformation'
+    INSTALLED_WITH: 'cloudformation',
+    SECURITY_HUB: 'read'
 };
 
 describe('function configuration', () => {
@@ -51,6 +52,44 @@ describe('function configuration', () => {
         assert.throws(() => workerEnvironment({ ...WORKER_ENV, INSTALLED_WITH: 'pulumi' }), /INSTALLED_WITH must be cloudformation or terraform, got "pulumi"/);
         assert.throws(() => workerEnvironment({ ...WORKER_ENV, INSTALLED_WITH: undefined }), /INSTALLED_WITH is not set/);
         assert.throws(() => receiverEnvironment({ AWS_REGION: 'eu-central-1' }), ConfigurationError);
+    });
+
+    it('reads no AWS Assurance environment when the install names none, as the template\'s empty defaults pass it', () => {
+        assert.equal(workerEnvironment(WORKER_ENV).assurance, null);
+        assert.equal(workerEnvironment({ ...WORKER_ENV, ASSURANCE_ENVIRONMENT_ARN: '', ASSURANCE_PROJECT: '' }).assurance, null);
+    });
+
+    it('reads the AWS Assurance environment and project, and the region Assurance serves it from out of the environment\'s ARN', () => {
+        const env = workerEnvironment({
+            ...WORKER_ENV,
+            ASSURANCE_ENVIRONMENT_ARN: 'arn:aws:assurance:eu-west-1:123456789012:environment/a1b2c3d4-5678-90ab-cdef-EXAMPLE11111',
+            ASSURANCE_PROJECT: 'compliance'
+        });
+        assert.deepEqual(env.assurance, {
+            environmentArn: 'arn:aws:assurance:eu-west-1:123456789012:environment/a1b2c3d4-5678-90ab-cdef-EXAMPLE11111',
+            project: 'compliance',
+            region: 'eu-west-1'
+        });
+    });
+
+    it('refuses an Assurance environment without its project, a project without its environment, and an ARN that is not an Assurance environment', () => {
+        const arn = 'arn:aws:assurance:eu-west-1:123456789012:environment/a1b2c3d4-5678-90ab-cdef-EXAMPLE11111';
+        assert.throws(() => workerEnvironment({ ...WORKER_ENV, ASSURANCE_ENVIRONMENT_ARN: arn }), /AssuranceEnvironmentArn and AssuranceProject are set together or not at all/);
+        assert.throws(() => workerEnvironment({ ...WORKER_ENV, ASSURANCE_PROJECT: 'compliance' }), /AssuranceEnvironmentArn and AssuranceProject are set together or not at all/);
+        for (const wrong of ['arn:aws:securityhub:eu-west-1:123456789012:hub/default', 'arn:aws:assurance:eu-west-1:123456789012:project/compliance', 'environment/a1b2c3d4']) {
+            assert.throws(() => workerEnvironment({ ...WORKER_ENV, ASSURANCE_ENVIRONMENT_ARN: wrong, ASSURANCE_PROJECT: 'compliance' }), /AssuranceEnvironmentArn must be an AWS Assurance environment ARN/, wrong);
+        }
+    });
+
+    it('reads Security Hub unless installed not to, and then only with an Assurance environment to read instead', () => {
+        const assurance = { ASSURANCE_ENVIRONMENT_ARN: 'arn:aws:assurance:eu-west-1:123456789012:environment/a1b2c3d4-5678-90ab-cdef-EXAMPLE11111', ASSURANCE_PROJECT: 'compliance' };
+        assert.equal(workerEnvironment(WORKER_ENV).readSecurityHub, true);
+        const assuranceOnly = workerEnvironment({ ...WORKER_ENV, ...assurance, SECURITY_HUB: 'off' });
+        assert.equal(assuranceOnly.readSecurityHub, false);
+        assert.equal(assuranceOnly.assurance?.project, 'compliance');
+        assert.throws(() => workerEnvironment({ ...WORKER_ENV, SECURITY_HUB: 'off' }), /SecurityHub is off and no AWS Assurance environment is named: the connector would read nothing/);
+        assert.throws(() => workerEnvironment({ ...WORKER_ENV, SECURITY_HUB: 'yes' }), /SECURITY_HUB must be read or off, got "yes"/);
+        assert.throws(() => workerEnvironment({ ...WORKER_ENV, SECURITY_HUB: undefined }), /SECURITY_HUB is not set/);
     });
 
     it('takes the account and an unqualified function ARN from the function\'s own ARN', () => {

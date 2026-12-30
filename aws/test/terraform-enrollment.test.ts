@@ -99,6 +99,25 @@ describe('the Terraform module\'s enrollment step', () => {
         });
     });
 
+    it('does not check Security Hub when the connector is installed to read only AWS Assurance', async () => {
+        await withStandIn(async standIn => {
+            // Arrange: no GetFindings reply is queued, so a Security Hub request would fail the test.
+            const handler = new ReplayHandler()
+                .reply('PutItem', dynamo.written())
+                .reply('GetSecretValue', secretValue(enrolled()))
+                .reply('DeleteItem', dynamo.deleted());
+            const assurance = { environmentArn: 'arn:aws:assurance:eu-west-1:123456789012:environment/a1b2c3d4-5678-90ab-cdef-EXAMPLE11111', project: 'compliance', region: 'eu-west-1' };
+
+            // Act
+            const answer = await handleEnrollInvocation(lambdaContext(), workerDeps(handler, standIn.url, { ...TERRAFORM, readSecurityHub: false, assurance }));
+
+            // Assert
+            assert.equal(answer.producerCode, PRODUCER);
+            assert.equal(handler.calls('GetFindings').length, 0);
+            assert.deepEqual(handler.unused(), {});
+        });
+    });
+
     it('refuses a trigger_mode change without a new token, and says how to make it', async () => {
         await withStandIn(async standIn => {
             // Arrange: enrolled in poll mode; the module now says webhook.

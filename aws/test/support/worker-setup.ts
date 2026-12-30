@@ -1,6 +1,6 @@
 import { ComplyTrainClient, fingerprintSecret, type Logger, type OccurrenceWorkItem, type RecheckWorkItem } from '@complytrain/control-connector-core';
 import { randomUUID } from 'node:crypto';
-import { loadCatalogue } from '../../src/catalogue.ts';
+import { loadCatalogues } from '../../src/catalogue.ts';
 import type { EnrolledCredentials } from '../../src/credentials.ts';
 import type { WorkerEnvironment } from '../../src/environment.ts';
 import { AccountResolver, parseStackScope } from '../../src/scope.ts';
@@ -13,14 +13,14 @@ export const SIGNING_SECRET = 'c2lnbmluZy1zZWNyZXQtZm9yLXRoZS1hd3MtY29ubmVjdG9yL
 export const ENROLLMENT_TOKEN = 'ctet_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 
 /** A routing catalogue for the tests: two ComplyTrain controls on Security Hub controls. */
-export const TEST_CATALOGUE = loadCatalogue({
+export const TEST_CATALOGUES = loadCatalogues([{
     schemaVersion: 1,
     pack: { code: 'aws-security-controls', version: '0.9.0' },
     routes: [
         { implementationCode: 'AWS-CLOUDTRAIL-2', checks: [{ engine: 'security-hub', checkId: 'CloudTrail.2' }], targetKinds: ['aws'], scopeDimensions: ['aws_account'] },
         { implementationCode: 'AWS-IAM-4', checks: [{ engine: 'security-hub', checkId: 'IAM.4' }], targetKinds: ['aws'], scopeDimensions: [] }
     ]
-});
+}]);
 
 export function workerEnv(overrides: Partial<WorkerEnvironment> = {}): WorkerEnvironment {
     return {
@@ -36,6 +36,8 @@ export function workerEnv(overrides: Partial<WorkerEnvironment> = {}): WorkerEnv
         schedulerRoleArn: SCHEDULER_ROLE_ARN,
         recheckWaitSeconds: 600,
         installedWith: 'cloudformation',
+        readSecurityHub: true,
+        assurance: null,
         ...overrides
     };
 }
@@ -46,7 +48,7 @@ export function workerDeps(handler: ReplayHandler, complyTrainUrl: string, env: 
         env: workerEnv(env),
         clients,
         complyTrain: new ComplyTrainClient({ baseUrl: complyTrainUrl, userAgent: 'complytrain-aws-connector/test', retry: FAST_RETRY }),
-        catalogue: TEST_CATALOGUE,
+        catalogues: TEST_CATALOGUES,
         connectorVersion: '0.9.0',
         logger: capturingLogger(),
         resolver: new AccountResolver(clients.organizations)

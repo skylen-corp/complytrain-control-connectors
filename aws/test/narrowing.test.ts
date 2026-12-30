@@ -8,7 +8,7 @@ import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
 import type { OccurrenceWorkItem } from '@complytrain/control-connector-core';
 import { startComplyTrainStandIn } from '../../core/test/support/complytrain-stand-in.ts';
-import { loadCatalogue } from '../src/catalogue.ts';
+import { loadCatalogues } from '../src/catalogue.ts';
 import { runWorker } from '../src/worker.ts';
 import { ReplayHandler, fixture } from './support/replay.ts';
 import { HOME_ACCOUNT, dynamo, finding, findingsPage, lambdaContext, secretValue } from './support/setup.ts';
@@ -47,7 +47,7 @@ async function report(target: OccurrenceWorkItem, configure: (handler: ReplayHan
             .reply('DeleteItem', dynamo.deleted());
         configure(handler);
         const deps = workerDeps(handler, standIn.url);
-        deps.catalogue = loadCatalogue();
+        deps.catalogues = loadCatalogues();
 
         await runWorker('tick', lambdaContext(), deps);
 

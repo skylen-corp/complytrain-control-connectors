@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
-import { CatalogueError, findRoute, parseRoutingCatalogue } from '../src/catalogue.ts';
+import { CatalogueError, describePacks, findRoute, parseRoutingCatalogue, parseRoutingCatalogues } from '../src/catalogue.ts';
 
 const valid = {
     schemaVersion: 1,
@@ -54,7 +54,10 @@ describe('routing catalogue', () => {
             ['duplicate dimension', mutate(c => { c.routes[0]!.scopeDimensions = ['region', 'region']; })],
             ['a dimension both required and optional', mutate(c => { Object.assign(c.routes[0]!, { scopeDimensions: ['aws_account'], optionalDimensions: ['aws_account'] }); })],
             ['optional dimensions not a list', mutate(c => { Object.assign(c.routes[0]!, { optionalDimensions: 'region' }); })],
-            ['implementation code with a space', mutate(c => { c.routes[0]!.implementationCode = 'AWS S3'; })]
+            ['implementation code with a space', mutate(c => { c.routes[0]!.implementationCode = 'AWS S3'; })],
+            ['implementation code with parentheses', mutate(c => { c.routes[0]!.implementationCode = 'AWS-AC-17(2)'; })],
+            ['check id with a space', mutate(c => { c.routes[0]!.checks[0]!.checkId = 'AC 17'; })],
+            ['check id longer than 150 characters', mutate(c => { c.routes[0]!.checks[0]!.checkId = `A${'b'.repeat(150)}`; })]
         ];
         for (const [name, json] of cases) {
             assert.throws(() => parseRoutingCatalogue(json, engines), CatalogueError, name);
@@ -67,5 +70,54 @@ describe('routing catalogue', () => {
         const catalogue = parseRoutingCatalogue(withOptional, engines);
         assert.deepEqual(catalogue.routes[0]?.optionalDimensions, ['aws_ou']);
         assert.equal('optionalDimensions' in (catalogue.routes[1] ?? {}), false);
+    });
+});
+
+const assurance = {
+    schemaVersion: 1,
+    pack: { code: 'nist-sp-800-53-r5', version: '0.9.0' },
+    routes: [
+        { implementationCode: 'AWSA-NIST-SP-800-53-R5-CER-06', checks: [{ engine: 'assurance', checkId: 'AWS:NIST-SP-800-53/R5/PE-3' }, { engine: 'assurance', checkId: 'AWS:NIST-SP-800-53/R5/AC-17(2)' }], targetKinds: ['aws'], scopeDimensions: [] }
+    ]
+};
+
+describe('routing catalogues, one per pack', () => {
+    const shipped = [...engines, 'assurance'];
+
+    it('accepts check ids that name a framework, version and control with parentheses and slashes', () => {
+        // Act
+        const catalogue = parseRoutingCatalogue(structuredClone(assurance), shipped);
+
+        // Assert
+        assert.deepEqual(catalogue.routes[0]?.checks.map(c => c.checkId), ['AWS:NIST-SP-800-53/R5/PE-3', 'AWS:NIST-SP-800-53/R5/AC-17(2)']);
+    });
+
+    it('finds a route in whichever pack\'s catalogue holds it, and names every pack', () => {
+        // Arrange
+        const catalogues = parseRoutingCatalogues([structuredClone(valid), structuredClone(assurance)], shipped);
+
+        // Act and assert
+        assert.equal(findRoute(catalogues, 'AWS-S3-1.prod')?.implementationCode, 'AWS-S3-1');
+        assert.equal(findRoute(catalogues, 'AWSA-NIST-SP-800-53-R5-CER-06.aws-org')?.implementationCode, 'AWSA-NIST-SP-800-53-R5-CER-06');
+        assert.equal(findRoute(catalogues, 'AWSA-NIST-SP-800-53-R5-CER-0'), null);
+        assert.equal(describePacks(catalogues), 'aws-security-controls 1.0.0, nist-sp-800-53-r5 0.9.0');
+    });
+
+    it('refuses catalogues that would make the answer depend on their order', () => {
+        const other = (change: (c: typeof assurance) => void): unknown => {
+            const copy = structuredClone(assurance);
+            change(copy);
+            return copy;
+        };
+        const cases: Array<[string, unknown[]]> = [
+            ['no catalogue', []],
+            ['one pack twice', [structuredClone(valid), other(c => { c.pack.code = 'aws-security-controls'; })]],
+            ['one implementation in two packs', [structuredClone(valid), other(c => { c.routes[0]!.implementationCode = 'AWS-S3-1'; })]],
+            ['a code in one pack that begins with a route of another and a dot', [structuredClone(valid), other(c => { c.routes[0]!.implementationCode = 'AWS-S3-1.nist'; })]],
+            ['an invalid catalogue among valid ones', [structuredClone(valid), other(c => { c.schemaVersion = 2; })]]
+        ];
+        for (const [name, jsons] of cases) {
+            assert.throws(() => parseRoutingCatalogues(jsons, shipped), CatalogueError, name);
+        }
     });
 });

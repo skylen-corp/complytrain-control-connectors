@@ -11,6 +11,11 @@
  * connector's own check changes a route here and nothing in ComplyTrain: the
  * tenant's control, its history, bindings and requirement mappings stay as
  * they are.
+ *
+ * A release may ship several catalogues, one per pack it answers (the AWS
+ * connector answers its own pack through Security Hub and framework packs
+ * through AWS Assurance). Each keeps its pack's code and version; an
+ * implementation code is routed by at most one of them.
  */
 
 export const CATALOGUE_SCHEMA_VERSION = 1;
@@ -51,6 +56,12 @@ export class CatalogueError extends Error {
 }
 
 const CODE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;
+/**
+ * A check id is the engine's own name for a check, so it may carry what that
+ * engine's names carry: a framework, version and control such as
+ * `AWS:NIST-SP-800-53/R5/AC-17(2)`. Implementation codes stay plain codes.
+ */
+const CHECK_ID = /^[A-Za-z0-9][A-Za-z0-9._:()/-]{0,149}$/;
 const SEMVER = /^\d+\.\d+\.\d+$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -99,7 +110,7 @@ export function parseRoutingCatalogue(json: unknown, engineNames: readonly strin
         const checkKeys = new Set<string>();
         const parsedChecks = checks.map((check, c): CheckRoute => {
             if (!isRecord(check) || typeof check['engine'] !== 'string' || typeof check['checkId'] !== 'string'
-                || !CODE.test(check['checkId'])) {
+                || !CHECK_ID.test(check['checkId'])) {
                 throw new CatalogueError(`${at}.checks[${c}] must have an engine and a checkId`);
             }
             if (!engineNames.includes(check['engine'])) {
@@ -125,14 +136,45 @@ export function parseRoutingCatalogue(json: unknown, engineNames: readonly strin
         };
     });
 
-    for (const route of parsed) {
-        const longer = parsed.find(other => other.implementationCode.startsWith(`${route.implementationCode}.`));
+    refuseAmbiguousRoutes(parsed);
+    return { schemaVersion: CATALOGUE_SCHEMA_VERSION, pack: { code: pack['code'], version: pack['version'] }, routes: parsed };
+}
+
+/** Refuse routes of which one's code begins with another's and a dot: either could answer a target's implementation. */
+function refuseAmbiguousRoutes(routes: ControlRoute[]): void {
+    for (const route of routes) {
+        const longer = routes.find(other => other.implementationCode.startsWith(`${route.implementationCode}.`));
         if (longer) {
             throw new CatalogueError(`implementation ${longer.implementationCode} begins with route ${route.implementationCode} and a dot, so a target's implementation of ${route.implementationCode} could be routed to either`);
         }
     }
+}
 
-    return { schemaVersion: CATALOGUE_SCHEMA_VERSION, pack: { code: pack['code'], version: pack['version'] }, routes: parsed };
+/**
+ * Parse and check the catalogues a release ships, one per pack. Each is
+ * checked as parseRoutingCatalogue checks it, and together they must not name
+ * a pack twice nor route one implementation code in two of them (or two codes
+ * of which one begins with the other and a dot), so findRoute's answer never
+ * depends on the order they are listed in.
+ */
+export function parseRoutingCatalogues(jsons: readonly unknown[], engineNames: readonly string[]): RoutingCatalogue[] {
+    if (jsons.length === 0) throw new CatalogueError('a release ships at least one catalogue');
+    const catalogues = jsons.map(json => parseRoutingCatalogue(json, engineNames));
+    const packs = new Set<string>();
+    const owner = new Map<string, string>();
+    for (const catalogue of catalogues) {
+        if (packs.has(catalogue.pack.code)) throw new CatalogueError(`pack ${catalogue.pack.code} has two catalogues`);
+        packs.add(catalogue.pack.code);
+        for (const route of catalogue.routes) {
+            const other = owner.get(route.implementationCode);
+            if (other !== undefined) {
+                throw new CatalogueError(`implementation ${route.implementationCode} is routed by both pack ${other} and pack ${catalogue.pack.code}`);
+            }
+            owner.set(route.implementationCode, catalogue.pack.code);
+        }
+    }
+    refuseAmbiguousRoutes(catalogues.flatMap(c => c.routes));
+    return catalogues;
 }
 
 /**
@@ -140,10 +182,20 @@ export function parseRoutingCatalogue(json: unknown, engineNames: readonly strin
  * after the recipe it was activated from, followed by a dot and its target's
  * code when it has a target (`AWS-S3.1.prod-account`), so the route is the one
  * whose code is the whole implementation code or the part before that dot.
- * parseRoutingCatalogue refuses a catalogue in which one route's code begins
+ * parseRoutingCatalogue(s) refuses catalogues in which one route's code begins
  * with another's and a dot, so at most one route answers.
  */
-export function findRoute(catalogue: RoutingCatalogue, implementationCode: string): ControlRoute | null {
-    return catalogue.routes.find(route => implementationCode === route.implementationCode
-        || implementationCode.startsWith(`${route.implementationCode}.`)) ?? null;
+export function findRoute(catalogues: RoutingCatalogue | readonly RoutingCatalogue[], implementationCode: string): ControlRoute | null {
+    const list: readonly RoutingCatalogue[] = Array.isArray(catalogues) ? catalogues : [catalogues as RoutingCatalogue];
+    for (const catalogue of list) {
+        const route = catalogue.routes.find(r => implementationCode === r.implementationCode
+            || implementationCode.startsWith(`${r.implementationCode}.`));
+        if (route) return route;
+    }
+    return null;
+}
+
+/** The packs the catalogues answer, as `code version`, for messages. */
+export function describePacks(catalogues: readonly RoutingCatalogue[]): string {
+    return catalogues.map(c => `${c.pack.code} ${c.pack.version}`).join(', ');
 }

@@ -2,7 +2,7 @@
 
 resource "aws_iam_role" "worker" {
   name        = "complytrain-worker-${local.install_id}"
-  description = "ComplyTrain connector worker. Reads Security Hub; writes only its own secret, table and schedules."
+  description = "ComplyTrain connector worker. Reads Security Hub and AWS Assurance; writes only its own secret, table and schedules."
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
@@ -46,6 +46,24 @@ resource "aws_iam_role_policy" "worker_read_security_hub" {
         Effect   = "Allow"
         Action   = ["organizations:ListAccountsForParent", "organizations:ListOrganizationalUnitsForParent"]
         Resource = "*"
+      }
+    ]
+  })
+}
+
+resource "aws_iam_role_policy" "worker_read_aws_assurance" {
+  name = "read-aws-assurance"
+  role = aws_iam_role.worker.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        # Used only when assurance_environment_arn names an environment; StartAssessment is
+        # "Re-evaluate now", the one action beyond reading.
+        Sid      = "ReadAndReassessControls"
+        Effect   = "Allow"
+        Action   = ["assurance:GetControlStatus", "assurance:StartAssessment"]
+        Resource = "arn:${local.partition}:assurance:*:${local.account_id}:environment/*"
       }
     ]
   })
@@ -132,6 +150,9 @@ resource "aws_lambda_function" "worker" {
       SCHEDULE_GROUP                = aws_scheduler_schedule_group.connector.name
       SCHEDULER_ROLE_ARN            = aws_iam_role.scheduler.arn
       RECHECK_WAIT_SECONDS          = tostring(var.recheck_wait_seconds)
+      SECURITY_HUB                  = var.security_hub
+      ASSURANCE_ENVIRONMENT_ARN     = var.assurance_environment_arn
+      ASSURANCE_PROJECT             = var.assurance_project
       # Names the module's variables in what the connector tells you to do.
       INSTALLED_WITH = "terraform"
     }
@@ -139,7 +160,7 @@ resource "aws_lambda_function" "worker" {
 
   # The policies are separate resources here (inline in the stack's role): the function, and so its
   # first run, waits for them.
-  depends_on = [aws_iam_role_policy.worker_read_security_hub, aws_iam_role_policy.worker_own_resources]
+  depends_on = [aws_iam_role_policy.worker_read_security_hub, aws_iam_role_policy.worker_read_aws_assurance, aws_iam_role_policy.worker_own_resources]
 }
 
 resource "aws_iam_role" "scheduler" {

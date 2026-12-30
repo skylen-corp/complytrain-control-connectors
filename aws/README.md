@@ -1,6 +1,6 @@
 # ComplyTrain control connector for AWS
 
-The connector reads your **AWS Security Hub CSPM** control findings and reports them, signed, to your ComplyTrain organisation as evidence for your controls. It runs in your AWS account as two small Lambda functions, installed with one CloudFormation stack or, if you manage your AWS accounts with Terraform, with the Terraform module in [`terraform/`](terraform/). ComplyTrain never receives AWS credentials and never calls AWS.
+The connector reads your **AWS Security Hub CSPM** control findings, and, if you name an AWS Assurance environment, your **AWS Assurance** control results, and reports them, signed, to your ComplyTrain organisation as evidence for your controls. It runs in your AWS account as two small Lambda functions, installed with one CloudFormation stack or, if you manage your AWS accounts with Terraform, with the Terraform module in [`terraform/`](terraform/). ComplyTrain never receives AWS credentials and never calls AWS.
 
 - [Before you install](#before-you-install)
 - [Install](#install)
@@ -9,6 +9,7 @@ The connector reads your **AWS Security Hub CSPM** control findings and reports 
 - [How "Re-evaluate now" reaches the connector](#how-re-evaluate-now-reaches-the-connector)
 - [What the connector reads, and how it counts](#what-the-connector-reads-and-how-it-counts)
 - [Why a result can lag the Security Hub console](#why-a-result-can-lag-the-security-hub-console)
+- [AWS Assurance (optional)](#aws-assurance-optional)
 - [Permissions, and why each is needed](#permissions-and-why-each-is-needed)
 - [What the stack creates](#what-the-stack-creates)
 - [Operating the connector](#operating-the-connector)
@@ -18,7 +19,7 @@ The connector reads your **AWS Security Hub CSPM** control findings and reports 
 
 - **Install once, in the right place.** Security Hub aggregates findings from every account and region of an AWS Organization into its **delegated administrator account**, in the **aggregation region**. Install the connector there, and one stack covers the whole organisation. Installed anywhere else it sees only that account and region.
 - **The aggregation region must be a release region.** A Lambda function loads its code from a bucket in its own region, and the connector is published in **eu-north-1, eu-west-1 and eu-central-1**. If your aggregation region is another one, ask ComplyTrain support to add it.
-- **Security Hub CSPM must be enabled** there, with cross-region aggregation configured if you use more than one region. The stack checks this when it is created and fails with the reason if it cannot read Security Hub.
+- **Security Hub CSPM must be enabled** there, with cross-region aggregation configured if you use more than one region. The stack checks this when it is created and fails with the reason if it cannot read Security Hub. A connector that reads only AWS Assurance (`SecurityHub` set to `off`, see [AWS Assurance](#aws-assurance-optional)) needs neither, and skips the check.
 - **Consolidated control findings** are recommended (Security Hub's default for new accounts). With them off, each enabled standard has its own finding per resource; the connector still counts each resource once.
 - **AWS Config** must record the resources Security Hub's controls check, as Security Hub itself requires.
 
@@ -45,7 +46,10 @@ The enrollment token lives 15 minutes unless your organisation set a longer life
 | `OrganizationalUnitIds` | `ou-…` or `r-…` ids. Only accounts under them are read. Empty: the whole organisation. |
 | `AccountIds` | 12-digit account ids. Only these are read (within the organisational units, if both are given). Empty: every account in scope. |
 | `Regions` | Only findings from these regions are read. Empty: every aggregated region. |
-| `RecheckWaitSeconds` | After asking AWS Config to evaluate a control again, how long to wait before reading and reporting (60–3600, default 600). |
+| `SecurityHub` | `read` (default): read Security Hub CSPM control findings. `off`: read only AWS Assurance, which then must be named below; Security Hub need not be enabled. |
+| `AssuranceEnvironmentArn` | Optional. The AWS Assurance environment, in this account, whose control results answer ComplyTrain's framework controls; see [AWS Assurance](#aws-assurance-optional). Empty (default): the connector does not read Assurance. |
+| `AssuranceProject` | The project in that environment whose results are read. Set together with `AssuranceEnvironmentArn`, or leave both empty. |
+| `RecheckWaitSeconds` | After asking AWS Config to evaluate a control again, or AWS Assurance to assess one again, how long to wait before reading and reporting (60–3600, default 600). |
 | `LogRetentionInDays` | How long the functions' logs are kept (default 90). |
 
 These parameters are the boundary of what the connector reads. A ComplyTrain control bound to a target outside them is reported as **not assessed**, never read.
@@ -103,7 +107,10 @@ Pass the token from the environment rather than writing it into a file: `TF_VAR_
 | `organizational_unit_ids` | list(string) | `[]` | `ou-…` or `r-…` ids. Only accounts under them are read. Empty: the whole organisation. |
 | `account_ids` | list(string) | `[]` | 12-digit account ids. Only these are read. Empty: every account in scope. |
 | `regions` | list(string) | `[]` | Only findings from these regions are read. Empty: every aggregated region. |
-| `recheck_wait_seconds` | number | `600` | After asking AWS Config to evaluate a control again, how long to wait before reading and reporting (60–3600). |
+| `security_hub` | string | `read` | `read` or `off`, as the stack's `SecurityHub`. With `off`, `assurance_environment_arn` and `assurance_project` must be set. |
+| `assurance_environment_arn` | string | `""` | Optional. The AWS Assurance environment whose control results are read; see [AWS Assurance](#aws-assurance-optional). Empty: the connector does not read Assurance. |
+| `assurance_project` | string | `""` | The project in that environment. Set together with `assurance_environment_arn`, or leave both empty. |
+| `recheck_wait_seconds` | number | `600` | After asking AWS Config to evaluate a control again, or AWS Assurance to assess one again, how long to wait before reading and reporting (60–3600). |
 | `log_retention_in_days` | number | `90` | How long the functions' logs are kept; one of CloudWatch Logs' retention periods. |
 
 The variables validate their values as the stack's parameters do, so a malformed value fails at `terraform plan`.
@@ -182,6 +189,29 @@ The connector reports what Security Hub holds when it reads, and says when Secur
 - **Suppressed findings count as failed** in ComplyTrain, while the console's control status leaves them out.
 - **Scheduled checks** in ComplyTrain run when their occurrence is due, not whenever Security Hub changes.
 
+## AWS Assurance (optional)
+
+AWS Assurance assesses an AWS environment against a compliance framework's own controls (NIST SP 800-53 Rev. 5, for example) and says, requirement by requirement, whether each is met. When you name an Assurance environment and project, the connector also answers ComplyTrain's framework controls from Assurance, next to Security Hub. ComplyTrain still holds no AWS credentials: the connector reads Assurance in your account, as it reads Security Hub.
+
+**Security Hub, Assurance or both.** With `SecurityHub` left at `read` and an Assurance environment named, the connector reads both, each for the ComplyTrain controls routed to it. With `SecurityHub` set to `off` it reads only Assurance: Security Hub need not be enabled, the install does not check it, and a ComplyTrain control routed to Security Hub is reported as not assessed, saying the connector is installed not to read it. The install cannot check the Assurance environment without starting a billed assessment, so a wrong ARN or project shows on the first report instead: the read fails, the occurrence stays open and the worker's log says why.
+
+**Set it up.** In AWS Assurance, create an environment covering the accounts and regions to assess, create a project in it and enable the framework (NIST SP 800-53 Rev. 5 is the one ComplyTrain routes today). Then update the stack with `AssuranceEnvironmentArn` and `AssuranceProject`, or set the module's `assurance_environment_arn` and `assurance_project` and run `terraform apply`. The connector reads Assurance in the region of the environment's ARN. **AWS bills Assurance** for each control it assesses and for the evidence it stores; see AWS's pricing page before enabling a framework.
+
+**Which ComplyTrain controls it answers.** This release ships a second routing catalogue, for the ComplyTrain NIST SP 800-53 Rev. 5 pack (`catalogue/aws-assurance-nist-sp-800-53-r5.json`). An implementation `AWS-ASSURANCE-NIST-SP-800-53-R5-<control>` reads the Assurance controls that ComplyTrain's control is mapped to, and only those Assurance assesses from AWS configuration (`automated-scan` or `hybrid`); controls Assurance assesses only from documents you upload are not read. A ComplyTrain control with several mapped Assurance controls combines them.
+
+**How it counts.** Each requirement Assurance lists for a control is one item examined, named `<framework> <version> <requirement>`:
+
+| Assurance says for a requirement | The connector reports |
+|---|---|
+| `met` | Passed. |
+| `partial`, `not_met` | Failed, with Assurance's rationale. |
+| `unable_to_assess` | Failed, with Assurance's rationale: Assurance could not show the requirement is met. |
+| `not_applicable`, or overridden as not applicable | Not counted. |
+| The control is `NOT_ASSESSED` | **Not assessed, never passed**, with the status of Assurance's last assessment. |
+| Every requirement not applicable | Not assessed, in Assurance's words. |
+
+This is stricter than Assurance's own control status, which can call a control compliant while a requirement is partial; the report says so. **Re-evaluate now** starts an Assurance assessment of each control (`StartAssessment`, which AWS bills), waits `RecheckWaitSeconds` and reports what Assurance holds then. If no assessment could be started, the re-check is answered at once with the latest result, and the log says why.
+
 ## Permissions, and why each is needed
 
 The worker function's role:
@@ -191,6 +221,7 @@ The worker function's role:
 | `securityhub:GetFindings` | this account's hub | Read control findings. |
 | `securityhub:BatchGetSecurityControls` | `*` (the action has no finer resource) | Say *why* a control has no findings (disabled or unknown). |
 | `config:StartConfigRulesEvaluation` | Config rules of this account, any region | Ask for a fresh evaluation on "Re-evaluate now". The only action that does more than read; it changes no resource. |
+| `assurance:GetControlStatus`, `assurance:StartAssessment` | AWS Assurance environments of this account | Read Assurance control results, and start an assessment on "Re-evaluate now". Used only when `AssuranceEnvironmentArn` names an environment. `StartAssessment` changes no resource; AWS bills the assessment. |
 | `organizations:ListAccountsForParent`, `organizations:ListOrganizationalUnitsForParent` | `*` (Organizations has no finer resource for these) | Resolve an organisational unit (the `OrganizationalUnitIds` parameter, or a target's `aws_ou`) to its accounts, nested units included. Read only. Where this account may not read Organizations, AWS refuses it and the connector says so; scope by account instead. |
 | `secretsmanager:GetSecretValue`, `secretsmanager:PutSecretValue` | the stack's secret only | Keep the credentials. |
 | `dynamodb:GetItem`, `PutItem`, `UpdateItem`, `DeleteItem` | the stack's table only | The run lease and waiting re-checks. |

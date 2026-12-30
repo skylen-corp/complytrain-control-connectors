@@ -64,6 +64,12 @@ export interface SecurityHubEngineOptions {
     /** How long after requesting a fresh evaluation the result is read. */
     recheckWaitMs: number;
     logger: Logger;
+    /**
+     * Set when the connector is installed not to read Security Hub (it reads only AWS Assurance):
+     * completes "This connector is installed not to read Security Hub: …". Its controls are then
+     * reported as not assessed, and AWS is asked nothing.
+     */
+    notRead?: string;
 }
 
 interface Evaluated {
@@ -146,6 +152,9 @@ export class SecurityHubEngine implements CheckEngine {
     }
 
     async read(checkId: string, scope: CheckScope, _notBefore: Date | null): Promise<CheckReading> {
+        if (this.options.notRead !== undefined) {
+            return { results: [], sourceEvaluatedAt: null, notAssessedReason: `This connector is installed not to read Security Hub: ${this.options.notRead}.` };
+        }
         // Security Hub keeps only each finding's current state, so there is
         // nothing older or newer to choose between: what it has now is read,
         // and `sourceEvaluatedAt` says how fresh that is.
@@ -186,6 +195,7 @@ export class SecurityHubEngine implements CheckEngine {
     }
 
     async requestFresh(checkIds: string[], scope: CheckScope): Promise<FreshEvaluation> {
+        if (this.options.notRead !== undefined) return { mode: 'unavailable' };
         const log = this.options.logger;
         const resolved = await resolveScope(this.options.stackScope, scope.dimensions, this.options.resolver);
         if (!resolved.inScope) return { mode: 'unavailable' };

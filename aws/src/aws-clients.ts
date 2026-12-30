@@ -4,6 +4,7 @@
  * request handler.
  */
 
+import { AssuranceClient } from '@aws-sdk/client-assurance';
 import { ConfigServiceClient } from '@aws-sdk/client-config-service';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { LambdaClient } from '@aws-sdk/client-lambda';
@@ -37,6 +38,7 @@ export class AwsClients {
     readonly organizations: OrganizationsClient;
     private readonly options: AwsClientOptions;
     private readonly configClients = new Map<string, ConfigServiceClient>();
+    private readonly assuranceClients = new Map<string, AssuranceClient>();
 
     constructor(options: AwsClientOptions) {
         this.options = options;
@@ -57,6 +59,16 @@ export class AwsClients {
         if (!client) {
             client = new ConfigServiceClient(this.common(region, ['LimitExceededException']));
             this.configClients.set(region, client);
+        }
+        return client;
+    }
+
+    /** AWS Assurance answers in its environment's Region, which need not be the connector's. */
+    assurance(region: string): AssuranceClient {
+        let client = this.assuranceClients.get(region);
+        if (!client) {
+            client = new AssuranceClient(this.common(region));
+            this.assuranceClients.set(region, client);
         }
         return client;
     }

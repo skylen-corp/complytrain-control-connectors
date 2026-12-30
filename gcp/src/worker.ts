@@ -136,7 +136,7 @@ export async function runWorker(action: WorkerAction, context: RunContext, deps:
         const connector = {
             client: deps.complyTrain,
             credentials: producerCredentials(enrollment.credentials),
-            catalogue: deps.catalogue,
+            catalogues: [deps.catalogue],
             engines: [engine],
             logger: log
         };

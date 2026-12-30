@@ -139,7 +139,7 @@ export async function runWorker(action: WorkerAction, execution: Invocation, dep
         const connector = {
             client: deps.complyTrain,
             credentials: producerCredentials(enrollment.credentials),
-            catalogue: deps.catalogue,
+            catalogues: [deps.catalogue],
             engines: [
                 new DefenderEngine(common),
                 new PolicyEngine({ ...common, evaluationAllowed: deps.env.policyEvaluation, recheckWaitMs: deps.env.recheckWaitSeconds * 1000 })
