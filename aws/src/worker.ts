@@ -124,7 +124,8 @@ export async function runWorker(action: WorkerAction, context: LambdaContext, de
             stackScope: deps.env.stackScope,
             resolver: deps.resolver,
             recheckWaitMs: deps.env.recheckWaitSeconds * 1000,
-            logger: log
+            logger: log,
+            ...(deps.env.readSecurityHub ? {} : { notRead: installerWording(deps.env.installedWith).readSecurityHub })
         });
         const assuranceSetUp = deps.env.assurance;
         const assurance = new AssuranceEngine({

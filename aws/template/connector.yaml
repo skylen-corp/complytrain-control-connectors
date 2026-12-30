@@ -13,8 +13,8 @@ Metadata:
         Parameters: [ApiUrl, ProducerCode, EnrollmentToken, TriggerMode]
       - Label: { default: What the connector reads (empty means everything Security Hub aggregates) }
         Parameters: [OrganizationalUnitIds, AccountIds, Regions]
-      - Label: { default: AWS Assurance (optional; empty means the connector does not read Assurance) }
-        Parameters: [AssuranceEnvironmentArn, AssuranceProject]
+      - Label: { default: 'What the connector reads results from: Security Hub, AWS Assurance or both' }
+        Parameters: [SecurityHub, AssuranceEnvironmentArn, AssuranceProject]
       - Label: { default: Operation }
         Parameters: [RecheckWaitSeconds, LogRetentionInDays]
     ParameterLabels:
@@ -25,6 +25,7 @@ Metadata:
       OrganizationalUnitIds: { default: Organizational units }
       AccountIds: { default: Accounts }
       Regions: { default: Regions }
+      SecurityHub: { default: Read Security Hub CSPM }
       AssuranceEnvironmentArn: { default: AWS Assurance environment ARN }
       AssuranceProject: { default: AWS Assurance project }
       RecheckWaitSeconds: { default: Wait for a fresh evaluation (seconds) }
@@ -73,6 +74,14 @@ Parameters:
     Default: ''
     Description: Regions whose findings are read, e.g. eu-central-1. Empty means every aggregated region.
     AllowedPattern: '^$|^[a-z]{2}(-[a-z]+)+-[0-9]+$'
+  SecurityHub:
+    Type: String
+    Default: read
+    AllowedValues: [read, 'off']
+    Description: >-
+      read - the connector reads Security Hub CSPM control findings, and Security Hub must be enabled
+      where it is installed. off - it reads only AWS Assurance (name the environment below), and
+      Security Hub need not be enabled.
   AssuranceEnvironmentArn:
     Type: String
     Default: ''
@@ -111,6 +120,12 @@ Rules:
             - !Not [!Equals [!Ref AssuranceEnvironmentArn, '']]
             - !Not [!Equals [!Ref AssuranceProject, '']]
         AssertDescription: AssuranceEnvironmentArn and AssuranceProject are set together or both left empty.
+  SomethingToRead:
+    Assertions:
+      - Assert: !Or
+          - !Equals [!Ref SecurityHub, read]
+          - !Not [!Equals [!Ref AssuranceEnvironmentArn, '']]
+        AssertDescription: With SecurityHub off the connector reads only AWS Assurance, so name the AssuranceEnvironmentArn and AssuranceProject.
 
 Conditions:
   IsWebhook: !Equals [!Ref TriggerMode, webhook]
@@ -288,6 +303,7 @@ Resources:
           SCHEDULE_GROUP: !Ref ScheduleGroup
           SCHEDULER_ROLE_ARN: !GetAtt SchedulerRole.Arn
           RECHECK_WAIT_SECONDS: !Ref RecheckWaitSeconds
+          SECURITY_HUB: !Ref SecurityHub
           ASSURANCE_ENVIRONMENT_ARN: !Ref AssuranceEnvironmentArn
           ASSURANCE_PROJECT: !Ref AssuranceProject
           # Names the stack's parameters in what the connector tells you to do.

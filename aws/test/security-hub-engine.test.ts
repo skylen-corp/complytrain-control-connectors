@@ -9,14 +9,14 @@ import { FAST_RETRY, HOME_ACCOUNT, capturingLogger, finding, findingsPage, repla
 
 const ALL: StackScope = parseStackScope({});
 
-function engine(handler: ReplayHandler, stackScope: StackScope = ALL, retry = FAST_RETRY) {
+function engine(handler: ReplayHandler, stackScope: StackScope = ALL, retry = FAST_RETRY, notRead?: string) {
     const clients = replayedClients(handler, retry);
     const logger = capturingLogger();
     return {
         logger,
         engine: new SecurityHubEngine({
             clients, homeAccountId: HOME_ACCOUNT, stackScope, resolver: new AccountResolver(clients.organizations),
-            recheckWaitMs: 600_000, logger
+            recheckWaitMs: 600_000, logger, ...(notRead === undefined ? {} : { notRead })
         })
     };
 }
@@ -444,5 +444,25 @@ describe('Security Hub engine: re-evaluating', () => {
     it('finds the Config rules a finding names', () => {
         assert.deepEqual(configRulesOf(finding('01-securityhub-control-passed-consolidated-iam4.json') as never), ['securityhub-iam-root-access-key-check-000270f5']);
         assert.equal(resourceIdentity({ Resources: [] } as never), null);
+    });
+});
+
+describe('Security Hub engine when the connector is installed not to read Security Hub', () => {
+    it('reports every Security Hub control as not assessed, saying how to read it, and asks AWS nothing', async () => {
+        // Arrange
+        const handler = new ReplayHandler();
+        const { engine: e } = engine(handler, ALL, FAST_RETRY, 'to read it, update the stack with its SecurityHub parameter set to read');
+
+        // Act
+        const reading = await e.read('IAM.4', scope(), null);
+        const fresh = await e.requestFresh(['IAM.4'], scope());
+
+        // Assert
+        assert.deepEqual(reading, {
+            results: [], sourceEvaluatedAt: null,
+            notAssessedReason: 'This connector is installed not to read Security Hub: to read it, update the stack with its SecurityHub parameter set to read.'
+        });
+        assert.deepEqual(fresh, { mode: 'unavailable' });
+        assert.equal(handler.requests.length, 0);
     });
 });

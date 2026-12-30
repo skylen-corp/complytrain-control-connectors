@@ -48,6 +48,8 @@ export interface WorkerEnvironment {
     recheckWaitSeconds: number;
     /** The CloudFormation template or the Terraform module, so messages name the right setting. */
     installedWith: Installer;
+    /** Whether the connector reads Security Hub (the SecurityHub setting `read`), or only Assurance (`off`). */
+    readSecurityHub: boolean;
     /** The AWS Assurance environment and project, or null when the install names none. */
     assurance: (AssuranceSettings & { region: string }) | null;
 }
@@ -103,8 +105,19 @@ export function workerEnvironment(env: Env): WorkerEnvironment {
         schedulerRoleArn: required(env, 'SCHEDULER_ROLE_ARN'),
         recheckWaitSeconds: seconds(env, 'RECHECK_WAIT_SECONDS', 60, 3600),
         installedWith: installedWith as Installer,
-        assurance: assuranceSettings(env)
+        ...readSources(env)
     };
+}
+
+/** What the connector reads: Security Hub unless installed not to, AWS Assurance when named, and at least one. */
+function readSources(env: Env): Pick<WorkerEnvironment, 'readSecurityHub' | 'assurance'> {
+    const securityHub = required(env, 'SECURITY_HUB');
+    if (securityHub !== 'read' && securityHub !== 'off') throw new ConfigurationError(`SECURITY_HUB must be read or off, got "${securityHub}"`);
+    const assurance = assuranceSettings(env);
+    if (securityHub === 'off' && assurance === null) {
+        throw new ConfigurationError('SecurityHub is off and no AWS Assurance environment is named: the connector would read nothing. Set SecurityHub to read, or name the AssuranceEnvironmentArn and AssuranceProject');
+    }
+    return { readSecurityHub: securityHub === 'read', assurance };
 }
 
 /** `arn:<partition>:assurance:<region>:<account>:environment/<id>`. */

@@ -150,6 +150,7 @@ resource "aws_lambda_function" "worker" {
       SCHEDULE_GROUP                = aws_scheduler_schedule_group.connector.name
       SCHEDULER_ROLE_ARN            = aws_iam_role.scheduler.arn
       RECHECK_WAIT_SECONDS          = tostring(var.recheck_wait_seconds)
+      SECURITY_HUB                  = var.security_hub
       ASSURANCE_ENVIRONMENT_ARN     = var.assurance_environment_arn
       ASSURANCE_PROJECT             = var.assurance_project
       # Names the module's variables in what the connector tells you to do.

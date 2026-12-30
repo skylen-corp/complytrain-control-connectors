@@ -2,7 +2,7 @@
  * The stack's `Enrollment` custom resource, handled by the worker function.
  *
  * Creating (or updating) the stack enrolls the connector (install-enrollment.ts),
- * so a refused token, a wrong ApiUrl or a Security Hub that is not enabled here
+ * so a refused token, a wrong ApiUrl or a Security Hub that is not enabled here (when it reads Security Hub)
  * fails the stack with the reason in the CloudFormation console.
  */
 

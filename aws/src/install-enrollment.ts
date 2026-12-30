@@ -4,8 +4,9 @@
  *
  * The install enrolls the connector right away rather than at its first
  * scheduled run: the enrollment token lives only minutes, and a refused token,
- * a wrong API address or a Security Hub that is not enabled here fails the
- * install with the reason, where the person installing it is looking.
+ * a wrong API address or a Security Hub that is not enabled here (unless the
+ * connector is installed not to read it) fails the install with the reason,
+ * where the person installing it is looking.
  */
 
 import { GetFindingsCommand } from '@aws-sdk/client-securityhub';
@@ -47,7 +48,7 @@ export async function enrollAtInstall(context: LambdaContext, deps: WorkerDeps):
                     + `To change ${wording.triggerModeSetting} to ${deps.env.triggerMode}, issue a new enrollment token in ComplyTrain and ${wording.applyNewTokenAndMode}.`
             };
         }
-        await checkSecurityHub(deps);
+        if (deps.env.readSecurityHub) await checkSecurityHub(deps);
         return {
             status: 'enrolled',
             producerCode: enrollment.credentials.producerCode,

@@ -22,6 +22,8 @@ export interface InstallerWording {
     tryAgain: string;
     /** Completes "AWS Assurance is not set up for this connector: …". */
     setUpAssurance: string;
+    /** Completes "This connector is installed not to read Security Hub: …". */
+    readSecurityHub: string;
 }
 
 const WORDING: Record<Installer, InstallerWording> = {
@@ -31,7 +33,8 @@ const WORDING: Record<Installer, InstallerWording> = {
         applyNewToken: 'update the stack\'s EnrollmentToken parameter with it',
         applyNewTokenAndMode: 'update the stack with it and the new mode together',
         tryAgain: 'try the stack operation again',
-        setUpAssurance: 'update the stack with its AssuranceEnvironmentArn and AssuranceProject parameters'
+        setUpAssurance: 'update the stack with its AssuranceEnvironmentArn and AssuranceProject parameters',
+        readSecurityHub: 'to read it, update the stack with its SecurityHub parameter set to read'
     },
     terraform: {
         tokenSetting: 'The enrollment_token variable',
@@ -39,7 +42,8 @@ const WORDING: Record<Installer, InstallerWording> = {
         applyNewToken: 'set the module\'s enrollment_token to it, then run terraform apply',
         applyNewTokenAndMode: 'set the module\'s enrollment_token to it and trigger_mode to the new mode together, then run terraform apply',
         tryAgain: 'run terraform apply again',
-        setUpAssurance: 'set the module\'s assurance_environment_arn and assurance_project, then run terraform apply'
+        setUpAssurance: 'set the module\'s assurance_environment_arn and assurance_project, then run terraform apply',
+        readSecurityHub: 'to read it, set the module\'s security_hub to "read", then run terraform apply'
     }
 };
 

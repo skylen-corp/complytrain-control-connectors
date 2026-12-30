@@ -19,7 +19,8 @@ const WORKER_ENV = {
     SCHEDULE_GROUP: 'ComplyTrainControlConnector-ScheduleGroup-EXAMPLE',
     SCHEDULER_ROLE_ARN: 'arn:aws:iam::123456789012:role/ComplyTrainControlConnector-SchedulerRole-EXAMPLE',
     RECHECK_WAIT_SECONDS: '600',
-    INSTALLED_WITH: 'cloudformation'
+    INSTALLED_WITH: 'cloudformation',
+    SECURITY_HUB: 'read'
 };
 
 describe('function configuration', () => {
@@ -78,6 +79,17 @@ describe('function configuration', () => {
         for (const wrong of ['arn:aws:securityhub:eu-west-1:123456789012:hub/default', 'arn:aws:assurance:eu-west-1:123456789012:project/compliance', 'environment/a1b2c3d4']) {
             assert.throws(() => workerEnvironment({ ...WORKER_ENV, ASSURANCE_ENVIRONMENT_ARN: wrong, ASSURANCE_PROJECT: 'compliance' }), /AssuranceEnvironmentArn must be an AWS Assurance environment ARN/, wrong);
         }
+    });
+
+    it('reads Security Hub unless installed not to, and then only with an Assurance environment to read instead', () => {
+        const assurance = { ASSURANCE_ENVIRONMENT_ARN: 'arn:aws:assurance:eu-west-1:123456789012:environment/a1b2c3d4-5678-90ab-cdef-EXAMPLE11111', ASSURANCE_PROJECT: 'compliance' };
+        assert.equal(workerEnvironment(WORKER_ENV).readSecurityHub, true);
+        const assuranceOnly = workerEnvironment({ ...WORKER_ENV, ...assurance, SECURITY_HUB: 'off' });
+        assert.equal(assuranceOnly.readSecurityHub, false);
+        assert.equal(assuranceOnly.assurance?.project, 'compliance');
+        assert.throws(() => workerEnvironment({ ...WORKER_ENV, SECURITY_HUB: 'off' }), /SecurityHub is off and no AWS Assurance environment is named: the connector would read nothing/);
+        assert.throws(() => workerEnvironment({ ...WORKER_ENV, SECURITY_HUB: 'yes' }), /SECURITY_HUB must be read or off, got "yes"/);
+        assert.throws(() => workerEnvironment({ ...WORKER_ENV, SECURITY_HUB: undefined }), /SECURITY_HUB is not set/);
     });
 
     it('takes the account and an unqualified function ARN from the function\'s own ARN', () => {

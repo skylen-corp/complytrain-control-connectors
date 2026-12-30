@@ -36,6 +36,7 @@ export function workerEnv(overrides: Partial<WorkerEnvironment> = {}): WorkerEnv
         schedulerRoleArn: SCHEDULER_ROLE_ARN,
         recheckWaitSeconds: 600,
         installedWith: 'cloudformation',
+        readSecurityHub: true,
         assurance: null,
         ...overrides
     };

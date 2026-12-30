@@ -83,6 +83,23 @@ variable "regions" {
   }
 }
 
+variable "security_hub" {
+  description = "read: the connector reads Security Hub CSPM control findings, and Security Hub must be enabled where it is installed. off: it reads only AWS Assurance (set assurance_environment_arn and assurance_project), and Security Hub need not be enabled."
+  type        = string
+  default     = "read"
+  nullable    = false
+
+  validation {
+    condition     = contains(["read", "off"], var.security_hub)
+    error_message = "security_hub must be read or off."
+  }
+
+  validation {
+    condition     = var.security_hub == "read" || var.assurance_environment_arn != ""
+    error_message = "With security_hub off the connector reads only AWS Assurance, so set assurance_environment_arn and assurance_project."
+  }
+}
+
 variable "assurance_environment_arn" {
   description = "The AWS Assurance environment, in this account, whose control results answer ComplyTrain's framework controls (NIST SP 800-53 first). Empty means the connector does not read Assurance. AWS bills Assurance per assessment."
   type        = string
