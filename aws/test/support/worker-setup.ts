@@ -49,7 +49,7 @@ export function workerDeps(handler: ReplayHandler, complyTrainUrl: string, env: 
         clients,
         complyTrain: new ComplyTrainClient({ baseUrl: complyTrainUrl, userAgent: 'complytrain-aws-connector/test', retry: FAST_RETRY }),
         catalogues: TEST_CATALOGUES,
-        connectorVersion: '0.9.0',
+        connectorVersion: '0.9.1',
         logger: capturingLogger(),
         resolver: new AccountResolver(clients.organizations)
     };
