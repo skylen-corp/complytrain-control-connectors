@@ -83,8 +83,32 @@ variable "regions" {
   }
 }
 
+variable "assurance_environment_arn" {
+  description = "The AWS Assurance environment, in this account, whose control results answer ComplyTrain's framework controls (NIST SP 800-53 first). Empty means the connector does not read Assurance. AWS bills Assurance per assessment."
+  type        = string
+  default     = ""
+  nullable    = false
+
+  validation {
+    condition     = can(regex("^$|^arn:aws[a-z-]*:assurance:[a-z0-9-]+:[0-9]{12}:environment/[A-Za-z0-9-]+$", var.assurance_environment_arn))
+    error_message = "assurance_environment_arn must be empty or an AWS Assurance environment ARN."
+  }
+}
+
+variable "assurance_project" {
+  description = "The project in that environment whose results are read. Set together with the environment."
+  type        = string
+  default     = ""
+  nullable    = false
+
+  validation {
+    condition     = (var.assurance_project == "") == (var.assurance_environment_arn == "")
+    error_message = "assurance_environment_arn and assurance_project are set together or both left empty."
+  }
+}
+
 variable "recheck_wait_seconds" {
-  description = "After asking AWS Config to evaluate a control again, how long the connector waits before it reads Security Hub and reports."
+  description = "After asking AWS Config to evaluate a control again, or AWS Assurance to assess one again, how long the connector waits before it reads the result and reports."
   type        = number
   default     = 600
   nullable    = false

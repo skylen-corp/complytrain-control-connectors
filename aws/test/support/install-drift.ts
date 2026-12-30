@@ -31,6 +31,8 @@ export const PARAMETERS: Record<string, string> = {
     OrganizationalUnitIds: 'organizational_unit_ids',
     AccountIds: 'account_ids',
     Regions: 'regions',
+    AssuranceEnvironmentArn: 'assurance_environment_arn',
+    AssuranceProject: 'assurance_project',
     RecheckWaitSeconds: 'recheck_wait_seconds',
     LogRetentionInDays: 'log_retention_in_days'
 };

@@ -1,6 +1,7 @@
 /**
  * The worker function: enrolls, then lists the work ComplyTrain has for this
- * connector, reads each item's Security Hub controls and reports them.
+ * connector, reads each item's checks (Security Hub controls, AWS Assurance
+ * controls) and reports them.
  *
  * It runs when:
  * - `tick`: its schedule fires, every minute in poll mode and every 15 minutes
@@ -19,6 +20,7 @@ import {
     ComplyTrainClient, runWork,
     type ItemOutcome, type Logger, type RecheckWorkItem, type RoutingCatalogue
 } from '@complytrain/control-connector-core';
+import { AssuranceEngine } from './assurance-engine.ts';
 import type { AwsClients } from './aws-clients.ts';
 import { ensureEnrolled, producerCredentials, type Enrollment } from './credentials.ts';
 import { functionIdentity, type WorkerEnvironment } from './environment.ts';
@@ -40,7 +42,8 @@ export interface WorkerDeps {
     env: WorkerEnvironment;
     clients: AwsClients;
     complyTrain: ComplyTrainClient;
-    catalogue: RoutingCatalogue;
+    /** One per pack the release answers. */
+    catalogues: readonly RoutingCatalogue[];
     connectorVersion: string;
     logger: Logger;
     /** Shared across warm invocations so organisational units are not listed on every run. */
@@ -115,7 +118,7 @@ export async function runWorker(action: WorkerAction, context: LambdaContext, de
             });
         }
 
-        const engine = new SecurityHubEngine({
+        const securityHub = new SecurityHubEngine({
             clients: deps.clients,
             homeAccountId: identity.accountId,
             stackScope: deps.env.stackScope,
@@ -123,11 +126,19 @@ export async function runWorker(action: WorkerAction, context: LambdaContext, de
             recheckWaitMs: deps.env.recheckWaitSeconds * 1000,
             logger: log
         });
+        const assuranceSetUp = deps.env.assurance;
+        const assurance = new AssuranceEngine({
+            settings: assuranceSetUp ? { environmentArn: assuranceSetUp.environmentArn, project: assuranceSetUp.project } : null,
+            client: assuranceSetUp ? deps.clients.assurance(assuranceSetUp.region) : null,
+            howToSetUp: installerWording(deps.env.installedWith).setUpAssurance,
+            recheckWaitMs: deps.env.recheckWaitSeconds * 1000,
+            logger: log
+        });
         const connector = {
             client: deps.complyTrain,
             credentials: producerCredentials(enrollment.credentials),
-            catalogues: [deps.catalogue],
-            engines: [engine],
+            catalogues: deps.catalogues,
+            engines: [securityHub, assurance],
             logger: log
         };
 

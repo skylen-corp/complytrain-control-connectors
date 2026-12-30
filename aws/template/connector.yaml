@@ -1,8 +1,9 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
-  ComplyTrain control connector for AWS. Reads Security Hub CSPM control findings with a
-  read-only role and reports them, signed, to your ComplyTrain organisation. Install it once,
-  in the Security Hub delegated administrator account and the region that aggregates findings.
+  ComplyTrain control connector for AWS. Reads Security Hub CSPM control findings, and AWS
+  Assurance control results when you name an Assurance environment, with a read-only role and
+  reports them, signed, to your ComplyTrain organisation. Install it once, in the Security Hub
+  delegated administrator account and the region that aggregates findings.
   Source: https://github.com/skylen-corp/complytrain-control-connectors
 
 Metadata:
@@ -12,6 +13,8 @@ Metadata:
         Parameters: [ApiUrl, ProducerCode, EnrollmentToken, TriggerMode]
       - Label: { default: What the connector reads (empty means everything Security Hub aggregates) }
         Parameters: [OrganizationalUnitIds, AccountIds, Regions]
+      - Label: { default: AWS Assurance (optional; empty means the connector does not read Assurance) }
+        Parameters: [AssuranceEnvironmentArn, AssuranceProject]
       - Label: { default: Operation }
         Parameters: [RecheckWaitSeconds, LogRetentionInDays]
     ParameterLabels:
@@ -22,7 +25,9 @@ Metadata:
       OrganizationalUnitIds: { default: Organizational units }
       AccountIds: { default: Accounts }
       Regions: { default: Regions }
-      RecheckWaitSeconds: { default: Wait for a fresh AWS Config evaluation (seconds) }
+      AssuranceEnvironmentArn: { default: AWS Assurance environment ARN }
+      AssuranceProject: { default: AWS Assurance project }
+      RecheckWaitSeconds: { default: Wait for a fresh evaluation (seconds) }
       LogRetentionInDays: { default: Log retention (days) }
 
 Parameters:
@@ -68,18 +73,44 @@ Parameters:
     Default: ''
     Description: Regions whose findings are read, e.g. eu-central-1. Empty means every aggregated region.
     AllowedPattern: '^$|^[a-z]{2}(-[a-z]+)+-[0-9]+$'
+  AssuranceEnvironmentArn:
+    Type: String
+    Default: ''
+    Description: >-
+      The AWS Assurance environment, in this account, whose control results answer ComplyTrain's
+      framework controls (NIST SP 800-53 first), e.g.
+      arn:aws:assurance:eu-west-1:111122223333:environment/a1b2c3d4-5678-90ab-cdef-EXAMPLE11111.
+      Empty means the connector does not read Assurance. AWS bills Assurance per assessment.
+    AllowedPattern: '^$|^arn:aws[a-z-]*:assurance:[a-z0-9-]+:[0-9]{12}:environment/[A-Za-z0-9-]+$'
+    ConstraintDescription: empty, or an AWS Assurance environment ARN
+  AssuranceProject:
+    Type: String
+    Default: ''
+    Description: The project in that environment whose results are read. Set together with the environment.
   RecheckWaitSeconds:
     Type: Number
     Default: 600
     MinValue: 60
     MaxValue: 3600
     Description: >-
-      After asking AWS Config to evaluate a control again, how long the connector waits before it
-      reads Security Hub and reports.
+      After asking AWS Config to evaluate a control again, or AWS Assurance to assess one again,
+      how long the connector waits before it reads the result and reports.
   LogRetentionInDays:
     Type: Number
     Default: 90
     AllowedValues: [1, 3, 5, 7, 14, 30, 60, 90, 120, 150, 180, 365, 400, 545, 731, 1096, 1827, 2192, 2557, 2922, 3288, 3653]
+
+Rules:
+  AssuranceSetTogether:
+    Assertions:
+      - Assert: !Or
+          - !And
+            - !Equals [!Ref AssuranceEnvironmentArn, '']
+            - !Equals [!Ref AssuranceProject, '']
+          - !And
+            - !Not [!Equals [!Ref AssuranceEnvironmentArn, '']]
+            - !Not [!Equals [!Ref AssuranceProject, '']]
+        AssertDescription: AssuranceEnvironmentArn and AssuranceProject are set together or both left empty.
 
 Conditions:
   IsWebhook: !Equals [!Ref TriggerMode, webhook]
@@ -143,7 +174,7 @@ Resources:
   WorkerRole:
     Type: AWS::IAM::Role
     Properties:
-      Description: ComplyTrain connector worker. Reads Security Hub; writes only its own secret, table and schedules.
+      Description: ComplyTrain connector worker. Reads Security Hub and AWS Assurance; writes only its own secret, table and schedules.
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
         Statement:
@@ -174,6 +205,18 @@ Resources:
                   - organizations:ListAccountsForParent
                   - organizations:ListOrganizationalUnitsForParent
                 Resource: '*'
+        - PolicyName: read-aws-assurance
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              # Used only when AssuranceEnvironmentArn names an environment; StartAssessment is
+              # "Re-evaluate now", the one action beyond reading.
+              - Sid: ReadAndReassessControls
+                Effect: Allow
+                Action:
+                  - assurance:GetControlStatus
+                  - assurance:StartAssessment
+                Resource: !Sub 'arn:${AWS::Partition}:assurance:*:${AWS::AccountId}:environment/*'
         - PolicyName: own-resources
           PolicyDocument:
             Version: '2012-10-17'
@@ -245,6 +288,8 @@ Resources:
           SCHEDULE_GROUP: !Ref ScheduleGroup
           SCHEDULER_ROLE_ARN: !GetAtt SchedulerRole.Arn
           RECHECK_WAIT_SECONDS: !Ref RecheckWaitSeconds
+          ASSURANCE_ENVIRONMENT_ARN: !Ref AssuranceEnvironmentArn
+          ASSURANCE_PROJECT: !Ref AssuranceProject
           # Names the stack's parameters in what the connector tells you to do.
           INSTALLED_WITH: cloudformation
 

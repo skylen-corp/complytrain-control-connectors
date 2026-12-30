@@ -53,6 +53,33 @@ describe('function configuration', () => {
         assert.throws(() => receiverEnvironment({ AWS_REGION: 'eu-central-1' }), ConfigurationError);
     });
 
+    it('reads no AWS Assurance environment when the install names none, as the template\'s empty defaults pass it', () => {
+        assert.equal(workerEnvironment(WORKER_ENV).assurance, null);
+        assert.equal(workerEnvironment({ ...WORKER_ENV, ASSURANCE_ENVIRONMENT_ARN: '', ASSURANCE_PROJECT: '' }).assurance, null);
+    });
+
+    it('reads the AWS Assurance environment and project, and the region Assurance serves it from out of the environment\'s ARN', () => {
+        const env = workerEnvironment({
+            ...WORKER_ENV,
+            ASSURANCE_ENVIRONMENT_ARN: 'arn:aws:assurance:eu-west-1:123456789012:environment/a1b2c3d4-5678-90ab-cdef-EXAMPLE11111',
+            ASSURANCE_PROJECT: 'compliance'
+        });
+        assert.deepEqual(env.assurance, {
+            environmentArn: 'arn:aws:assurance:eu-west-1:123456789012:environment/a1b2c3d4-5678-90ab-cdef-EXAMPLE11111',
+            project: 'compliance',
+            region: 'eu-west-1'
+        });
+    });
+
+    it('refuses an Assurance environment without its project, a project without its environment, and an ARN that is not an Assurance environment', () => {
+        const arn = 'arn:aws:assurance:eu-west-1:123456789012:environment/a1b2c3d4-5678-90ab-cdef-EXAMPLE11111';
+        assert.throws(() => workerEnvironment({ ...WORKER_ENV, ASSURANCE_ENVIRONMENT_ARN: arn }), /AssuranceEnvironmentArn and AssuranceProject are set together or not at all/);
+        assert.throws(() => workerEnvironment({ ...WORKER_ENV, ASSURANCE_PROJECT: 'compliance' }), /AssuranceEnvironmentArn and AssuranceProject are set together or not at all/);
+        for (const wrong of ['arn:aws:securityhub:eu-west-1:123456789012:hub/default', 'arn:aws:assurance:eu-west-1:123456789012:project/compliance', 'environment/a1b2c3d4']) {
+            assert.throws(() => workerEnvironment({ ...WORKER_ENV, ASSURANCE_ENVIRONMENT_ARN: wrong, ASSURANCE_PROJECT: 'compliance' }), /AssuranceEnvironmentArn must be an AWS Assurance environment ARN/, wrong);
+        }
+    });
+
     it('takes the account and an unqualified function ARN from the function\'s own ARN', () => {
         assert.deepEqual(functionIdentity('arn:aws:lambda:eu-central-1:123456789012:function:complytrain-worker-x:$LATEST'), {
             partition: 'aws', accountId: '123456789012', functionArn: 'arn:aws:lambda:eu-central-1:123456789012:function:complytrain-worker-x'

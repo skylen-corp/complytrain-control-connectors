@@ -4,6 +4,7 @@
  * broken install fails at its first run with a message that names the setting.
  */
 
+import type { AssuranceSettings } from './assurance-engine.ts';
 import { parseStackScope, type StackScope } from './scope.ts';
 import type { TriggerMode } from './credentials.ts';
 import { INSTALLERS, type Installer } from './installer.ts';
@@ -47,6 +48,8 @@ export interface WorkerEnvironment {
     recheckWaitSeconds: number;
     /** The CloudFormation template or the Terraform module, so messages name the right setting. */
     installedWith: Installer;
+    /** The AWS Assurance environment and project, or null when the install names none. */
+    assurance: (AssuranceSettings & { region: string }) | null;
 }
 
 export interface ReceiverEnvironment {
@@ -99,8 +102,26 @@ export function workerEnvironment(env: Env): WorkerEnvironment {
         scheduleGroup: required(env, 'SCHEDULE_GROUP'),
         schedulerRoleArn: required(env, 'SCHEDULER_ROLE_ARN'),
         recheckWaitSeconds: seconds(env, 'RECHECK_WAIT_SECONDS', 60, 3600),
-        installedWith: installedWith as Installer
+        installedWith: installedWith as Installer,
+        assurance: assuranceSettings(env)
     };
+}
+
+/** `arn:<partition>:assurance:<region>:<account>:environment/<id>`. */
+const ASSURANCE_ENVIRONMENT_ARN = /^arn:aws[a-z-]*:assurance:([a-z0-9-]+):\d{12}:environment\/[A-Za-z0-9-]+$/;
+
+function assuranceSettings(env: Env): (AssuranceSettings & { region: string }) | null {
+    const environmentArn = env['ASSURANCE_ENVIRONMENT_ARN']?.trim() || null;
+    const project = env['ASSURANCE_PROJECT']?.trim() || null;
+    if (environmentArn === null && project === null) return null;
+    if (environmentArn === null || project === null) {
+        throw new ConfigurationError('AssuranceEnvironmentArn and AssuranceProject are set together or not at all');
+    }
+    const region = ASSURANCE_ENVIRONMENT_ARN.exec(environmentArn)?.[1];
+    if (!region) {
+        throw new ConfigurationError(`AssuranceEnvironmentArn must be an AWS Assurance environment ARN such as arn:aws:assurance:eu-west-1:111122223333:environment/a1b2c3d4-5678-90ab-cdef-EXAMPLE11111, got "${environmentArn}"`);
+    }
+    return { environmentArn, project, region };
 }
 
 export function receiverEnvironment(env: Env): ReceiverEnvironment {

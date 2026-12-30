@@ -288,7 +288,7 @@ describe('worker: re-evaluate now', () => {
                 .reply('DeleteItem', dynamo.deleted());
             const route = { implementationCode: 'AWS-IAM-4', checks: [{ engine: 'security-hub', checkId: 'IAM.4' }], targetKinds: ['aws'], scopeDimensions: ['aws_account'] };
             const deps = workerDeps(handler, standIn.url);
-            deps.catalogue = { ...deps.catalogue, routes: [route] };
+            deps.catalogues = [{ ...deps.catalogues[0]!, routes: [route] }];
 
             // Act
             const result = await runWorker('trigger', lambdaContext(), deps);

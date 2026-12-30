@@ -36,6 +36,17 @@ Copied verbatim: HTML tags stripped and entities decoded, nothing else changed. 
 | aws-docs/cloudformation-custom-resource-create.json | https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/crpg-ref.html (Create example) | A custom resource Create request. Tests point `ResponseURL` at a local server |
 | aws-docs/cloudformation-custom-resource-delete.json | same page (Delete example) | A custom resource Delete request |
 
+## Captured from the sandbox account
+
+AWS documents no example `GetControlStatus` response for AWS Assurance, so these were captured from ComplyTrain's connectors sandbox account by `scripts/capture-assurance.ts` (read-only `GetControlStatus`; the exact Smithy RPC v2 CBOR bytes AWS sent, base64-encoded). They contain no account id or ARN. Captured 2026-12-30, environment in eu-west-1, framework `AWS:NIST-SP-800-53` version `R5`.
+
+| File | What it shows |
+|---|---|
+| sandbox/assurance-get-control-status-nist-ac-17-2-not-applicable.cbor.b64 | AC-17(2) after one assessment: status NOT_APPLICABLE, every requirement `not_applicable` with Assurance's rationale |
+| sandbox/assurance-get-control-status-nist-au-2-not-assessed.cbor.b64 | AU-2 never assessed: status NOT_ASSESSED, every requirement `unable_to_assess` |
+
+The `StartAssessment` reference (https://docs.aws.amazon.com/assurance/latest/APIReference/API_StartAssessment.html) gives no example response. Its one response element is `assessmentId` (String); the tests answer `{"assessmentId": "1798621456494"}`, the id the sandbox's assessment of AC-17(2) returned, encoded as CBOR. Errors use the protocol's error shape (`__type`, `message`) with AccessDeniedException (403) and ResourceNotFoundException (404) from the Errors sections of that page and of API_GetControlStatus.html.
+
 ## Answers taken from API reference text rather than an example
 
 The API references give no example body for these, so the tests use what the reference states:

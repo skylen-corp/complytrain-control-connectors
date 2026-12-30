@@ -20,6 +20,8 @@ export interface InstallerWording {
     applyNewTokenAndMode: string;
     /** How to repeat the install step. */
     tryAgain: string;
+    /** Completes "AWS Assurance is not set up for this connector: …". */
+    setUpAssurance: string;
 }
 
 const WORDING: Record<Installer, InstallerWording> = {
@@ -28,14 +30,16 @@ const WORDING: Record<Installer, InstallerWording> = {
         triggerModeSetting: 'TriggerMode',
         applyNewToken: 'update the stack\'s EnrollmentToken parameter with it',
         applyNewTokenAndMode: 'update the stack with it and the new mode together',
-        tryAgain: 'try the stack operation again'
+        tryAgain: 'try the stack operation again',
+        setUpAssurance: 'update the stack with its AssuranceEnvironmentArn and AssuranceProject parameters'
     },
     terraform: {
         tokenSetting: 'The enrollment_token variable',
         triggerModeSetting: 'trigger_mode',
         applyNewToken: 'set the module\'s enrollment_token to it, then run terraform apply',
         applyNewTokenAndMode: 'set the module\'s enrollment_token to it and trigger_mode to the new mode together, then run terraform apply',
-        tryAgain: 'run terraform apply again'
+        tryAgain: 'run terraform apply again',
+        setUpAssurance: 'set the module\'s assurance_environment_arn and assurance_project, then run terraform apply'
     }
 };
 

@@ -11,7 +11,7 @@
 
 import { ComplyTrainClient, jsonLogger } from '@complytrain/control-connector-core';
 import { AwsClients } from './aws-clients.ts';
-import { loadCatalogue } from './catalogue.ts';
+import { loadCatalogues } from './catalogue.ts';
 import { CredentialStore } from './credentials.ts';
 import { failCustomResource, handleCustomResource, isCustomResourceEvent } from './custom-resource.ts';
 import { receiverEnvironment, workerEnvironment } from './environment.ts';
@@ -32,7 +32,7 @@ function buildWorkerDeps(): WorkerDeps {
         env,
         clients,
         complyTrain: new ComplyTrainClient({ baseUrl: env.apiUrl, userAgent: USER_AGENT }),
-        catalogue: loadCatalogue(),
+        catalogues: loadCatalogues(),
         connectorVersion: CONNECTOR_VERSION,
         logger: jsonLogger,
         resolver: new AccountResolver(clients.organizations)
