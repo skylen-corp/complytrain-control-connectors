@@ -26,7 +26,7 @@ locals {
 
   # The Lambda bundle of this release, in the region's public release bucket. The release of the
   # module and of the template are the same tag, so both run the same bundle.
-  release_version = "0.9.1"
+  release_version = "0.9.2"
   code_bucket     = "complytrain-connectors-${local.region}"
   code_key        = "aws/${local.release_version}/connector-lambda.zip"
 

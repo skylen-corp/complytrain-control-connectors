@@ -77,7 +77,7 @@ variable "enrollment_token" {
 }
 
 module "complytrain_connector" {
-  source = "git::https://github.com/skylen-corp/complytrain-control-connectors.git//aws/terraform?ref=aws-v0.9.1"
+  source = "git::https://github.com/skylen-corp/complytrain-control-connectors.git//aws/terraform?ref=aws-v0.9.2"
 
   api_url          = "https://acme.api.complytrain.net"
   producer_code    = "aws-prod"
@@ -220,6 +220,7 @@ The worker function's role:
 |---|---|---|
 | `securityhub:GetFindings` | this account's hub | Read control findings. |
 | `securityhub:BatchGetSecurityControls` | `*` (the action has no finer resource) | Say *why* a control has no findings (disabled or unknown). |
+| `securityhub:DescribeStandardsControls` | this account's hub | Security Hub checks this permission as well when the connector asks why a control has no findings; without it that question is refused and the report gives only the general reason. Read only. |
 | `config:StartConfigRulesEvaluation` | Config rules of this account, any region | Ask for a fresh evaluation on "Re-evaluate now". The only action that does more than read; it changes no resource. |
 | `assurance:GetControlStatus`, `assurance:StartAssessment` | AWS Assurance environments of this account | Read Assurance control results, and start an assessment on "Re-evaluate now". Used only when `AssuranceEnvironmentArn` names an environment. `StartAssessment` changes no resource; AWS bills the assessment. |
 | `organizations:ListAccountsForParent`, `organizations:ListOrganizationalUnitsForParent` | `*` (Organizations has no finer resource for these) | Resolve an organisational unit (the `OrganizationalUnitIds` parameter, or a target's `aws_ou`) to its accounts, nested units included. Read only. Where this account may not read Organizations, AWS refuses it and the connector says so; scope by account instead. |
