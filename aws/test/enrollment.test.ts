@@ -46,7 +46,7 @@ describe('enrollment', () => {
             assert.deepEqual(standIn.enrollments, [{
                 token: ENROLLMENT_TOKEN,
                 cloud: { provider: 'aws', accountId: HOME_ACCOUNT },
-                connector: { platform: 'aws', version: '0.9.2', protocolVersion: PROTOCOL_VERSION }
+                connector: { platform: 'aws', version: '0.10.0', protocolVersion: PROTOCOL_VERSION }
             }]);
             const [stored] = written(handler);
             assert.equal(stored?.['producerCode'], PRODUCER);

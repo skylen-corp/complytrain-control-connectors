@@ -18,10 +18,10 @@ export const DIMENSIONS = {
     region: 'region'
 } as const;
 
-const ACCOUNT_ID = /^\d{12}$/;
+export const ACCOUNT_ID = /^\d{12}$/;
 /** An organisational unit (`ou-…`) or the organisation's root (`r-…`). */
-const OU_ID = /^(ou-[0-9a-z]{4,32}-[a-z0-9]{8,32}|r-[0-9a-z]{4,32})$/;
-const REGION = /^[a-z]{2}(-[a-z]+)+-\d+$/;
+export const OU_ID = /^(ou-[0-9a-z]{4,32}-[a-z0-9]{8,32}|r-[0-9a-z]{4,32})$/;
+export const REGION = /^[a-z]{2}(-[a-z]+)+-\d+$/;
 
 export interface StackScope {
     organizationalUnitIds: string[];

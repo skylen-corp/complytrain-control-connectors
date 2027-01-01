@@ -61,7 +61,8 @@ describe('the shipped AWS Assurance catalogue for NIST SP 800-53', () => {
             assert.match(route.implementationCode, /^AWS-ASSURANCE-NIST-SP-800-53-R5-[A-Z0-9-]+$/);
             assert.deepEqual(route.targetKinds, ['aws']);
             assert.deepEqual(route.scopeDimensions, []);
-            assert.equal(route.optionalDimensions, undefined, 'Assurance answers for its environment and project, not per account or region');
+            // The engine reads them to decide whether the environment's result is the target's (#15); they never narrow the read.
+            assert.deepEqual(route.optionalDimensions, ['aws_account', 'aws_ou', 'region']);
             for (const check of route.checks) {
                 assert.equal(check.engine, 'assurance');
                 assert.match(check.checkId, /^AWS:NIST-SP-800-53\/R5\/[A-Z]{2}-\d+(\(\d+\))?$/);
