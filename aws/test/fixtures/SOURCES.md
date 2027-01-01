@@ -36,6 +36,12 @@ Copied verbatim: HTML tags stripped and entities decoded, nothing else changed. 
 | aws-docs/cloudformation-custom-resource-create.json | https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/crpg-ref.html (Create example) | A custom resource Create request. Tests point `ResponseURL` at a local server |
 | aws-docs/cloudformation-custom-resource-delete.json | same page (Delete example) | A custom resource Delete request |
 
+## From the AWS SDK's documented examples
+
+| File | Source | What it shows |
+|---|---|---|
+| aws-docs/assurance-get-environment-single-account.json | The "Get a governance environment" example of `GetEnvironmentCommand` in `@aws-sdk/client-assurance` 3.1189.0 (`dist-types/commands/GetEnvironmentCommand.d.ts`, Apache-2.0; AWS generates these examples from the service's documented API examples). Copied verbatim 2027-01-01 | A SINGLE_ACCOUNT environment of account 111122223333 with no `regions` (every Region). The tests send it as the protocol does (CBOR, timestamps as tag 1 epoch seconds). For the cases the example does not show, they set the fields the API defines to its other values: `environmentScope` ORGANIZATION with `organizationalUnitIds`, and `regions` |
+
 ## Captured from the sandbox account
 
 AWS documents no example `GetControlStatus` response for AWS Assurance, so these were captured from ComplyTrain's connectors sandbox account by `scripts/capture-assurance.ts` (read-only `GetControlStatus`; the exact Smithy RPC v2 CBOR bytes AWS sent, base64-encoded). They contain no account id or ARN. Captured 2026-12-30, environment in eu-west-1, framework `AWS:NIST-SP-800-53` version `R5`.

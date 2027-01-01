@@ -86,7 +86,7 @@ describe('the CloudFormation template', () => {
     it('grants no action beyond reading Security Hub, AWS Assurance and Organizations, its own resources, and asking Config and Assurance to evaluate', () => {
         // Every action the template grants or permits, reads left out.
         const actions = [...template.matchAll(/(?:Action: |^\s+- )([a-z0-9-]+:[A-Za-z]+)$/gm)].map(m => m[1] as string);
-        const reads = /^(securityhub:(GetFindings|BatchGetSecurityControls|DescribeStandardsControls)|assurance:GetControlStatus|organizations:List\w+|secretsmanager:GetSecretValue|dynamodb:GetItem|sts:AssumeRole)$/;
+        const reads = /^(securityhub:(GetFindings|BatchGetSecurityControls|DescribeStandardsControls)|assurance:(GetControlStatus|GetEnvironment)|organizations:List\w+|secretsmanager:GetSecretValue|dynamodb:GetItem|sts:AssumeRole)$/;
         assert.deepEqual(actions.filter(a => !reads.test(a)).sort(), [
             'assurance:StartAssessment',
             'config:StartConfigRulesEvaluation',
@@ -104,7 +104,7 @@ describe('the CloudFormation template', () => {
         // Security Hub authorises BatchGetSecurityControls as DescribeStandardsControls on the hub as well.
         assert.match(template, /Action: securityhub:DescribeStandardsControls\n\s+Resource: !Sub 'arn:\$\{AWS::Partition\}:securityhub:\$\{AWS::Region\}:\$\{AWS::AccountId\}:hub\/default'/);
         assert.match(template, /Action: config:StartConfigRulesEvaluation\n\s+Resource: !Sub 'arn:\$\{AWS::Partition\}:config:\*:\$\{AWS::AccountId\}:config-rule\/\*'/);
-        assert.match(template, /- assurance:GetControlStatus\n\s+- assurance:StartAssessment\n\s+Resource: !Sub 'arn:\$\{AWS::Partition\}:assurance:\*:\$\{AWS::AccountId\}:environment\/\*'/);
+        assert.match(template, /- assurance:GetControlStatus\n\s+- assurance:GetEnvironment\n\s+- assurance:StartAssessment\n\s+Resource: !Sub 'arn:\$\{AWS::Partition\}:assurance:\*:\$\{AWS::AccountId\}:environment\/\*'/);
         assert.match(template, /Action: iam:PassRole\n\s+Resource: !GetAtt SchedulerRole\.Arn\n\s+Condition:\n\s+StringEquals:\n\s+iam:PassedToService: scheduler\.amazonaws\.com/);
     });
 });

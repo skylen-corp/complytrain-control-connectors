@@ -1,0 +1,12 @@
+{
+  "environment": {
+    "createdAt": "2026-03-14T09:30:00Z",
+    "description": "Governance environment for the payments team's PCI-DSS assessment (Q1 scope).",
+    "environmentArn": "arn:aws:assurance:us-east-1:111122223333:environment/a1b2c3d4-5678-90ab-cdef-EXAMPLE11111",
+    "environmentId": "a1b2c3d4-5678-90ab-cdef-EXAMPLE11111",
+    "environmentName": "payments-governance",
+    "environmentScope": "SINGLE_ACCOUNT",
+    "status": "CREATED",
+    "updatedAt": "2026-03-14T10:15:00Z"
+  }
+}

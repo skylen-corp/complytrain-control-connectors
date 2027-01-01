@@ -135,7 +135,7 @@ Mappings:
   Release:
     Code:
       # The Lambda bundle of this release, in the region's public release bucket.
-      Key: aws/0.9.2/connector-lambda.zip
+      Key: aws/0.10.0/connector-lambda.zip
 
 Resources:
   # ---------------------------------------------------------------- state
@@ -232,11 +232,13 @@ Resources:
             Version: '2012-10-17'
             Statement:
               # Used only when AssuranceEnvironmentArn names an environment; StartAssessment is
-              # "Re-evaluate now", the one action beyond reading.
+              # "Re-evaluate now", the one action beyond reading. GetEnvironment tells which
+              # accounts and Regions the environment's results cover (#15).
               - Sid: ReadAndReassessControls
                 Effect: Allow
                 Action:
                   - assurance:GetControlStatus
+                  - assurance:GetEnvironment
                   - assurance:StartAssessment
                 Resource: !Sub 'arn:${AWS::Partition}:assurance:*:${AWS::AccountId}:environment/*'
         - PolicyName: own-resources

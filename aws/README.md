@@ -77,7 +77,7 @@ variable "enrollment_token" {
 }
 
 module "complytrain_connector" {
-  source = "git::https://github.com/skylen-corp/complytrain-control-connectors.git//aws/terraform?ref=aws-v0.9.2"
+  source = "git::https://github.com/skylen-corp/complytrain-control-connectors.git//aws/terraform?ref=aws-v0.10.0"
 
   api_url          = "https://acme.api.complytrain.net"
   producer_code    = "aws-prod"
@@ -199,6 +199,17 @@ AWS Assurance assesses an AWS environment against a compliance framework's own c
 
 **Which ComplyTrain controls it answers.** This release ships a second routing catalogue, for the ComplyTrain NIST SP 800-53 Rev. 5 pack (`catalogue/aws-assurance-nist-sp-800-53-r5.json`). An implementation `AWS-ASSURANCE-NIST-SP-800-53-R5-<control>` reads the Assurance controls that ComplyTrain's control is mapped to, and only those Assurance assesses from AWS configuration (`automated-scan` or `hybrid`); controls Assurance assesses only from documents you upload are not read. A ComplyTrain control with several mapped Assurance controls combines them.
 
+**Which systems it answers for.** Assurance's result is for its whole environment and project; it cannot be narrowed to one account or region. So the account, organizational unit and region set on a ComplyTrain system do not narrow what is read. They decide whether Assurance's result is that system's result at all:
+
+| The system in ComplyTrain | A single-account environment | An organization environment |
+|---|---|---|
+| No account, unit or region (stands for everything the connection can see) | Answered | Answered |
+| The environment's own account (this account) | Answered | Not assessed |
+| Another account, or an organizational unit | Not assessed | Not assessed |
+| A region | Answered only if the environment evaluates exactly that region | Not assessed |
+
+A system that is not answered gets "not assessed" with the reason, never another scope's result. The connector reads the environment's scope with `assurance:GetEnvironment`. A stack installed before release 0.10.0 lacks that permission: until it is updated, only systems without an account, unit or region are answered.
+
 **How it counts.** Each requirement Assurance lists for a control is one item examined, named `<framework> <version> <requirement>`:
 
 | Assurance says for a requirement | The connector reports |
@@ -222,7 +233,7 @@ The worker function's role:
 | `securityhub:BatchGetSecurityControls` | `*` (the action has no finer resource) | Say *why* a control has no findings (disabled or unknown). |
 | `securityhub:DescribeStandardsControls` | this account's hub | Security Hub checks this permission as well when the connector asks why a control has no findings; without it that question is refused and the report gives only the general reason. Read only. |
 | `config:StartConfigRulesEvaluation` | Config rules of this account, any region | Ask for a fresh evaluation on "Re-evaluate now". The only action that does more than read; it changes no resource. |
-| `assurance:GetControlStatus`, `assurance:StartAssessment` | AWS Assurance environments of this account | Read Assurance control results, and start an assessment on "Re-evaluate now". Used only when `AssuranceEnvironmentArn` names an environment. `StartAssessment` changes no resource; AWS bills the assessment. |
+| `assurance:GetControlStatus`, `assurance:GetEnvironment`, `assurance:StartAssessment` | AWS Assurance environments of this account | Read Assurance control results and which accounts and regions the environment evaluates, and start an assessment on "Re-evaluate now". Used only when `AssuranceEnvironmentArn` names an environment. `StartAssessment` changes no resource; AWS bills the assessment. |
 | `organizations:ListAccountsForParent`, `organizations:ListOrganizationalUnitsForParent` | `*` (Organizations has no finer resource for these) | Resolve an organisational unit (the `OrganizationalUnitIds` parameter, or a target's `aws_ou`) to its accounts, nested units included. Read only. Where this account may not read Organizations, AWS refuses it and the connector says so; scope by account instead. |
 | `secretsmanager:GetSecretValue`, `secretsmanager:PutSecretValue` | the stack's secret only | Keep the credentials. |
 | `dynamodb:GetItem`, `PutItem`, `UpdateItem`, `DeleteItem` | the stack's table only | The run lease and waiting re-checks. |

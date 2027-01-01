@@ -104,7 +104,9 @@ for (const control of [...pkg.controls].sort((a, b) => a.code.localeCompare(b.co
         implementationCode: `${IMPLEMENTATION_PREFIX}${control.code}`,
         checks: sorted.map(id => ({ engine: 'assurance', checkId: `${FRAMEWORK}/${FRAMEWORK_VERSION}/${id}` })),
         targetKinds: ['aws'],
-        scopeDimensions: []
+        scopeDimensions: [],
+        // The engine decides from the environment's coverage whether its verdict is the target's (#15).
+        optionalDimensions: ['aws_account', 'aws_ou', 'region']
     })}`);
 }
 

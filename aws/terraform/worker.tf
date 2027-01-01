@@ -68,10 +68,11 @@ resource "aws_iam_role_policy" "worker_read_aws_assurance" {
     Statement = [
       {
         # Used only when assurance_environment_arn names an environment; StartAssessment is
-        # "Re-evaluate now", the one action beyond reading.
+        # "Re-evaluate now", the one action beyond reading. GetEnvironment tells which
+        # accounts and Regions the environment's results cover (#15).
         Sid      = "ReadAndReassessControls"
         Effect   = "Allow"
-        Action   = ["assurance:GetControlStatus", "assurance:StartAssessment"]
+        Action   = ["assurance:GetControlStatus", "assurance:GetEnvironment", "assurance:StartAssessment"]
         Resource = "arn:${local.partition}:assurance:*:${local.account_id}:environment/*"
       }
     ]
