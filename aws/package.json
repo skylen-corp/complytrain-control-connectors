@@ -1,6 +1,6 @@
 {
   "name": "@complytrain/control-connector-aws",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "private": true,
   "description": "The ComplyTrain control connector for AWS: a Lambda that reads Security Hub CSPM control findings and reports them to ComplyTrain, installed with a CloudFormation template.",
   "license": "Apache-2.0",

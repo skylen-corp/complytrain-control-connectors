@@ -36,6 +36,15 @@ resource "aws_iam_role_policy" "worker_read_security_hub" {
         Resource = "*"
       },
       {
+        # Security Hub also authorises BatchGetSecurityControls as DescribeStandardsControls on the
+        # hub: without it every call is refused ("not authorized to perform:
+        # securityhub:DescribeStandardsControls on resource: ...:hub/default").
+        Sid      = "DescribeControlStatus"
+        Effect   = "Allow"
+        Action   = "securityhub:DescribeStandardsControls"
+        Resource = "arn:${local.partition}:securityhub:${local.region}:${local.account_id}:hub/default"
+      },
+      {
         Sid      = "ReEvaluateOwnConfigRules"
         Effect   = "Allow"
         Action   = "config:StartConfigRulesEvaluation"

@@ -135,7 +135,7 @@ Mappings:
   Release:
     Code:
       # The Lambda bundle of this release, in the region's public release bucket.
-      Key: aws/0.9.1/connector-lambda.zip
+      Key: aws/0.9.2/connector-lambda.zip
 
 Resources:
   # ---------------------------------------------------------------- state
@@ -210,6 +210,13 @@ Resources:
                 Effect: Allow
                 Action: securityhub:BatchGetSecurityControls
                 Resource: '*'
+              # Security Hub also authorises BatchGetSecurityControls as DescribeStandardsControls on the
+              # hub: without it every call is refused ("not authorized to perform:
+              # securityhub:DescribeStandardsControls on resource: ...:hub/default").
+              - Sid: DescribeControlStatus
+                Effect: Allow
+                Action: securityhub:DescribeStandardsControls
+                Resource: !Sub 'arn:${AWS::Partition}:securityhub:${AWS::Region}:${AWS::AccountId}:hub/default'
               - Sid: ReEvaluateOwnConfigRules
                 Effect: Allow
                 Action: config:StartConfigRulesEvaluation
